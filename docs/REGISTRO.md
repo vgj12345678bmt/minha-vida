@@ -4,11 +4,16 @@ Leia este arquivo antes de qualquer trabalho novo. Atualize-o ao fim de cada eta
 
 ## Ponto exato de retomada
 
-- **Fase atual:** P1 publicada (primeira versão utilizável) em https://vgj12345678bmt.github.io/minha-vida/ (GitHub Pages, fonte: GitHub Actions, deploy a cada push na main). Próxima: P2.
-- **Próximo passo:** P2 = tempo real e relatórios simples (previsto × real por categoria, atraso para começar),
-  Desafios diários (até 3, ligados a objetivos, concluem sozinhos quando a atividade vinculada termina),
-  Verificador de alinhamento completo na revisão semanal.
-- Antes de começar: `npm ci && npm test && npm run build` e conferir que passam.
+- **Fase atual:** versão 2 (refeita após teste real da v1). Inclui P1–P5 em versão utilizável: novo visual, desfazer em tudo, mapa de objetivos, finanças, autocuidado, estoque, treino, alimentação, sono e estudos.
+- **Próximo passo:** coletar o retorno da usuária no iPhone (Safari) e corrigir o que aparecer. Depois: passkey/bloqueio, plano semanal de refeições dentro do backup, refinamentos de relatórios.
+- Antes de começar: `npm ci && npm test && npm run build && node e2e/smoke.mjs` (precisa de `npx vite preview --port 4173`).
+
+## Lições da v1 (não repetir)
+
+- Testar SEMPRE em tela de iPhone (390×844) e de Mac (1440×900) e olhar as capturas antes de publicar.
+- Toda ação precisa de saída: "Apertei sem querer", corrigir horário, desmarcar, apagar, desfazer no aviso.
+- Nenhuma tela sem estilo próprio; nada de texto sobreposto; line-height explícito.
+- Não publicar base parcial como se fosse o app: cobrir o briefing inteiro antes.
 
 ## Arquitetura (decidida)
 
@@ -50,18 +55,18 @@ Outras decisões de construção:
 
 ## Testes
 
-- `npm test`: 18 testes unitários (dia lógico, timer, foco atual, recomeçar, doses, alinhamento, ics, ações com auto-pausa e desfazer, pendência agendada, pular, backup ida e volta).
-- `e2e/smoke.mjs`: onboarding, Tomei, água, Comecei/Pausei/Voltei/Concluí, captura, Percebi, Recomeçar às 16h, Agenda dia/semana/mês, revisão noturna, caixa de entrada, objetivo, backup, persistência após recarregar. Último resultado: sem erros.
+- `npm test`: 21 testes unitários (inclui v2: "Apertei sem querer", compra criada uma vez, finanças sem dupla contagem).
+- `e2e/smoke.mjs`: 23 fluxos em tela de iPhone + layout de Mac (onboarding, Tomei, água, Comecei/Pausar/Voltei/Concluí, Apertei sem querer, captura, Percebi, desafios, Recomeçar, Agenda + compromisso com preparo, revisão noturna, mapa e alinhamento, finanças, estoque, sobrancelha → agenda, backup, persistência). Último resultado: sem erros.
+- Limitação: o WebKit do Playwright não pode ser baixado neste ambiente; o teste visual usa Chrome. Safari real só no iPhone dela.
 
 ## Problemas abertos
 
 - Avisos do oxlint (pureza/set-state-in-effect/only-export-components): não bloqueiam; revisar na P2.
 - Push (D5 camada 2) e backup na nuvem (D6) exigem servidor gratuito com conta da usuária: só se ela quiser.
 
-## Pendências por fase
+## Pendências
 
-- **P2:** tempo real/relatórios, desafios diários, alinhamento completo, revisão semanal.
-- **P3:** autocuidado guiado (passos com produtos), estoque e reposição, ciclo de agendamento pessoal (10 passos), skin picking completo (padrões opcionais, sem contadores).
-- **P4:** treino (fichas, cargas), cardio, peso/medidas, alimentação, sono, estudos/cursos.
-- **P5:** finanças (saldos, reservas, metas, renda variável, cenários, compras conscientes) + passkey.
-- **P6:** assistente (só se houver opção gratuita aprovada); Apple Watch/Saúde só no nativo.
+- Notificações push (exigem servidor) e backup cifrado na nuvem: adiados; lembretes usam o Calendário do iPhone (.ics) e alarmes.
+- Passkey/bloqueio do app.
+- Plano semanal de refeições fica no localStorage (fora do backup) — mover para o banco.
+- Assistente com IA: só se houver opção gratuita aprovada. Apple Watch/Saúde só no nativo.

@@ -1,204 +1,111 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, fromMin, longDate } from '../../core/dates';
-import { alignment, ALIGNMENT_LABEL } from '../../core/objectives';
+import { alignment } from '../../core/objectives';
 import { pendingDoseSlots, waterToday } from '../../core/plan';
-import { HORIZON_LABEL, ITEM_KIND_LABEL, type Horizon, type Item, type ItemKind, type Objective, type Settings, type TemplateBlock, CATEGORY_LABEL, type Category, type BlockKind } from '../../core/types';
+import { HORIZON_LABEL, ITEM_KIND_LABEL, type Horizon, type Item, type ItemKind, type Settings, type TemplateBlock, CATEGORY_LABEL, type Category, type BlockKind } from '../../core/types';
 import { newId } from '../../core/ids';
 import * as A from '../../db/actions';
 import { exportAll, importAll, markBackupDone, validateBackup, type BackupFile } from '../../db/backup';
 import { db } from '../../db/db';
-import { IconBack } from '../icons';
+import { IconMic } from '../icons';
+import { PageHead } from '../components/PageHead';
+import { ObjetivosPage } from './Objetivos';
+import { AutocuidadoPage, MedsEstoquePage } from './areas/Cuidado';
+import { SaudePage, TreinoRun, AlimentacaoPage } from './areas/Saude';
+import { EstudosPage } from './areas/Estudos';
+import { FinancasPage } from './areas/Financas';
+import { AjustesPage } from './areas/Ajustes';
 import { useNow, usePersistent } from '../hooks';
 import { shareFile } from '../share';
 import { useUI } from '../ui';
 
-type Area = 'objetivos' | 'pendencias' | 'inbox' | 'meds' | 'agua' | 'rotinas' | 'dados' | 'ajustes';
-
 export function MinhaVida({ settings, today }: { settings: Settings; today: string }) {
-  const [area, setArea] = usePersistent<Area | null>('vidaArea', null);
-  useEffect(() => {
-    const req = sessionStorage.getItem('mv:vidaOpen');
-    if (req) {
-      sessionStorage.removeItem('mv:vidaOpen');
-      setArea(req as Area);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const ui = useUI();
   const inbox = useLiveQuery(() => db.items.where('state').equals('inbox').count(), [], 0);
-  const openCount = useLiveQuery(() => db.items.where('state').anyOf('open', 'waiting', 'scheduled').count(), [], 0);
-  const objectives = useLiveQuery(() => db.objectives.where('state').equals('active').toArray(), [], []);
+  const objectives = useLiveQuery(() => db.objectives.toArray(), [], []);
+  const lowProducts = useLiveQuery(() => db.products.where('restock').equals('precisa').count(), [], 0);
+  const meds = useLiveQuery(() => db.meds.toArray(), [], []);
+  const lowMeds = meds.filter((m) => m.active && typeof m.stock === 'number' && m.stock / Math.max(1, m.times.length * (m.perDose ?? 1)) <= (m.leadDays ?? 7)).length;
 
-  if (area) {
-    const back = () => setArea(null);
-    const titles: Record<Area, string> = { objetivos: 'Objetivos', pendencias: 'Um dia eu faço', inbox: 'Caixa de entrada', meds: 'Medicações', agua: 'Água', rotinas: 'Rotinas', dados: 'Dados e backup', ajustes: 'Ajustes' };
-    return (
-      <div>
-        <div className="top">
-          <button className="iconbtn" aria-label="Voltar" onClick={back}><IconBack /></button>
-          <h1 className="grow" style={{ fontSize: 22 }}>{titles[area]}</h1>
-        </div>
-        {area === 'objetivos' && <Objetivos today={today} />}
-        {area === 'pendencias' && <Pendencias today={today} />}
-        {area === 'inbox' && <Inbox />}
-        {area === 'meds' && <Meds settings={settings} today={today} />}
-        {area === 'agua' && <Agua settings={settings} today={today} />}
-        {area === 'rotinas' && <Rotinas settings={settings} />}
-        {area === 'dados' && <Dados settings={settings} today={today} />}
-        {area === 'ajustes' && <Ajustes settings={settings} />}
-      </div>
-    );
-  }
+  if (ui.page) return <PageRouter page={ui.page} settings={settings} today={today} />;
 
-  const top = objectives[0];
+  const active = objectives.filter((o) => o.state === 'active');
+  const top = [...active].sort((a, b) => (a.priority ?? 2) - (b.priority ?? 2))[0];
   const al = top ? alignment(top, today) : undefined;
-  const cards: [Area, string, string][] = [
-    ['inbox', 'Caixa de entrada', inbox ? `${inbox} para organizar` : 'Ideias, notas, dúvidas'],
-    ['pendencias', 'Um dia eu faço', openCount ? `${openCount} pendências` : 'Pendências futuras'],
-    ['meds', 'Medicações', 'Horários e tomadas'],
-    ['agua', 'Água', 'Recipientes e histórico'],
-    ['rotinas', 'Rotinas', 'Modelos de dia'],
-    ['dados', 'Dados e backup', 'Exportar e restaurar'],
+  const horizons: Horizon[] = ['1s', '1m', '3m', '6m', '1a'];
+  const areas: [string, string, string, string?][] = [
+    ['autocuidado', 'Autocuidado', 'Pele, rotinas guiadas, unhas, agendamentos'],
+    ['saude', 'Saúde e treino', 'Academia, cardio, medidas'],
+    ['alimentacao', 'Alimentação e sono', 'Água, refeições, descanso'],
+    ['saude-meds', 'Medicações e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
+    ['estudos', 'Estudos', 'Cursos, horas e onde parei'],
+    ['financas', 'Financeiro', 'Metas, compras, plantões e GO'],
+    ['inbox', 'Caixa de entrada', 'Ideias, notas e pendências', inbox ? `${inbox} para organizar` : undefined],
+    ['ajustes', 'Revisões e ajustes', 'Rotinas, tempo real, dados'],
   ];
   return (
     <div>
       <div className="top">
         <div><h1>Minha Vida</h1><div className="sub">O que importa para mim</div></div>
+        <button className="iconbtn" aria-label="Capturar por voz ou texto" onClick={() => ui.open({ type: 'capture' })}><IconMic /></button>
       </div>
-      <button className="focus" style={{ width: '100%', textAlign: 'left', color: 'inherit' }} onClick={() => setArea('objetivos')}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 18 }}>Objetivos</b><span className="sub">Abrir ›</span></div>
+      <button className="card soft tap" style={{ marginBottom: 18 }} onClick={() => ui.goPage('objetivos')}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <b style={{ fontSize: 19 }}>Mapa de objetivos</b>
+          <span className="link">Abrir ›</span>
+        </div>
+        <div className="timeline">
+          {horizons.map((h) => (
+            <div key={h}><i className={active.some((o) => o.horizon === h) ? '' : 'off'} />{HORIZON_LABEL[h].replace('semana', 'sem.')}</div>
+          ))}
+        </div>
         {top ? (
           <>
-            <div style={{ marginTop: 8, fontWeight: 600 }}>{top.title}</div>
-            {al && <div className="sub" style={{ marginTop: 4 }}>{al.message}</div>}
-            {al && (al.status === 'abaixo' || al.status === 'risco') && <span className="badge warn" style={{ display: 'inline-block', marginTop: 8 }}>Reavaliar planejamento</span>}
+            <div className="ttl" style={{ marginTop: 14 }}>{top.title}</div>
+            {top.total ? <div className="progress"><div style={{ width: `${Math.min(100, ((top.done ?? 0) / top.total) * 100)}%` }} /></div> : null}
+            {al && <div className="meta">{al.message}</div>}
+            {al && (al.status === 'abaixo' || al.status === 'risco') && <span className="badge warn" style={{ marginTop: 8 }}>Reavaliar planejamento</span>}
           </>
         ) : (
-          <div className="sub" style={{ marginTop: 6 }}>Seus objetivos de 1 semana a 1 ano, ligados à prioridade do dia.</div>
+          <div className="meta" style={{ marginTop: 12 }}>Crie seus objetivos de 1 semana a 1 ano. Eles alimentam a prioridade do dia e os desafios.</div>
         )}
       </button>
-      <div className="grid2">
-        {cards.map(([a, t, s]) => (
-          <button key={a} className="card" style={{ textAlign: 'left', minHeight: 84 }} onClick={() => setArea(a)}>
+      <span className="label" style={{ margin: '0 2px 10px' }}>Minhas áreas</span>
+      <div className="areas">
+        {areas.map(([k, t, sub, alert]) => (
+          <button key={k} className="area" onClick={() => ui.goPage(k)}>
             <b>{t}</b>
-            <div className="sub" style={{ marginTop: 4 }}>{s}</div>
+            <span>{sub}</span>
+            {alert && <span className="alert">{alert}</span>}
           </button>
         ))}
       </div>
-      <button className="btn ghost" style={{ width: '100%', marginTop: 10 }} onClick={() => setArea('ajustes')}>Ajustes</button>
-      <p className="sub" style={{ marginTop: 10 }}>Autocuidado completo, estoque, treino, estudos e finanças chegam nas próximas versões.</p>
     </div>
   );
 }
 
-// ---------- Objetivos ----------
-function Objetivos({ today }: { today: string }) {
-  const ui = useUI();
-  const [h, setH] = usePersistent<Horizon | 'todos'>('objH', 'todos');
-  const all = useLiveQuery(() => db.objectives.toArray(), [], []);
-  const [editing, setEditing] = useState<Partial<Objective> | null>(null);
-  const list = all.filter((o) => o.state !== 'done' && (h === 'todos' || o.horizon === h));
-  return (
-    <div>
-      <div className="chips" style={{ marginBottom: 12 }}>
-        {(['todos', '1s', '1m', '3m', '6m', '1a'] as const).map((x) => (
-          <button key={x} className={`chip${h === x ? ' on' : ''}`} onClick={() => setH(x)}>{x === 'todos' ? 'Todos' : HORIZON_LABEL[x]}</button>
-        ))}
-      </div>
-      {editing ? (
-        <ObjectiveForm o={editing} all={all} onDone={() => setEditing(null)} />
-      ) : (
-        <button className="btn primary" style={{ width: '100%', marginBottom: 12 }} onClick={() => setEditing({ horizon: h === 'todos' ? '1m' : h })}>+ Novo objetivo</button>
-      )}
-      <div className="stack">
-        {list.map((o) => {
-          const a = alignment(o, today);
-          const parent = all.find((p) => p.id === o.parentId);
-          return (
-            <div className="card" key={o.id}>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <b>{o.title}</b>
-                  <div className="sub">{HORIZON_LABEL[o.horizon]}{parent ? ` · parte de: ${parent.title}` : ''}{o.state === 'future' ? ' · futuro' : ''}</div>
-                </div>
-                <span className={`badge${a.status === 'abaixo' || a.status === 'risco' ? ' warn' : ''}`}>{ALIGNMENT_LABEL[a.status]}</span>
-              </div>
-              {o.motivation && <div style={{ marginTop: 8, fontStyle: 'italic' }}>“{o.motivation}”</div>}
-              {o.total !== undefined && (
-                <>
-                  <div className="progress"><div style={{ width: `${Math.min(100, ((o.done ?? 0) / o.total) * 100)}%` }} /></div>
-                  <div className="sub">{o.done ?? 0} de {o.total} {o.unit ?? ''}</div>
-                </>
-              )}
-              <div className="sub" style={{ marginTop: 6 }}>{a.message}</div>
-              {(a.status === 'abaixo' || a.status === 'risco') && (
-                <div className="note" style={{ marginTop: 8 }}>
-                  O planejamento atual não alcança o prazo. Opções: aumentar o tempo disponível, mudar o ritmo, estender o prazo, reduzir ou dividir o objetivo, ou rever prioridades. Nada é alterado sozinho.
-                </div>
-              )}
-              {o.nextAction && <div style={{ marginTop: 8 }}>Próxima ação: <b>{o.nextAction}</b></div>}
-              <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
-                {o.total !== undefined && <button className="btn small" onClick={() => ui.run(() => A.addProgress(o.id, 1), `+1 ${o.unit ?? ''}`)}>+1</button>}
-                {o.nextAction && <button className="btn small" onClick={() => ui.run(() => A.setPriority(today, { text: o.nextAction!, objectiveId: o.id }), 'Virou a prioridade de hoje')}>Prioridade de hoje</button>}
-                <button className="btn small" onClick={() => setEditing(o)}>Editar</button>
-                <button className="btn small" onClick={() => ui.run(async () => { const before = { ...o }; await A.saveObjective({ ...o, state: 'done' }); return async () => { await db.objectives.put(before); }; }, 'Objetivo concluído')}>Concluir</button>
-              </div>
-            </div>
-          );
-        })}
-        {!list.length && !editing && <div className="empty">Nenhum objetivo aqui ainda.</div>}
-      </div>
-    </div>
-  );
-}
-
-function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: Objective[]; onDone: () => void }) {
-  const ui = useUI();
-  const [f, setF] = useState<Partial<Objective>>(o);
-  const [more, setMore] = useState(!!o.id);
-  const set = (k: keyof Objective, v: unknown) => setF({ ...f, [k]: v === '' ? undefined : v });
-  return (
-    <div className="card stack" style={{ marginBottom: 12 }}>
-      <input type="text" placeholder="Objetivo. Ex.: Concluir curso de ATB" value={f.title ?? ''} autoFocus onChange={(e) => set('title', e.target.value)} />
-      <div className="chips">
-        {(['1s', '1m', '3m', '6m', '1a'] as const).map((x) => (
-          <button key={x} className={`chip${f.horizon === x ? ' on' : ''}`} onClick={() => set('horizon', x)}>{HORIZON_LABEL[x]}</button>
-        ))}
-      </div>
-      <input type="text" placeholder="Próxima ação (opcional)" value={f.nextAction ?? ''} onChange={(e) => set('nextAction', e.target.value)} />
-      {!more ? (
-        <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(true)}>Mais detalhes (opcional)</button>
-      ) : (
-        <>
-          <input type="text" placeholder="Por que isso importa para mim?" value={f.motivation ?? ''} onChange={(e) => set('motivation', e.target.value)} />
-          <div className="row">
-            <input type="number" placeholder="Quantidade total" value={f.total ?? ''} onChange={(e) => set('total', e.target.value ? Number(e.target.value) : undefined)} />
-            <input type="text" placeholder="unidade (aulas)" value={f.unit ?? ''} onChange={(e) => set('unit', e.target.value)} />
-          </div>
-          <div className="row">
-            <input type="number" placeholder="Já feito" value={f.done ?? ''} onChange={(e) => set('done', e.target.value ? Number(e.target.value) : undefined)} />
-            <input type="date" value={f.deadline ?? ''} onChange={(e) => set('deadline', e.target.value)} />
-          </div>
-          <input type="text" placeholder="Critério de conclusão (para metas sem número)" value={f.criterion ?? ''} onChange={(e) => set('criterion', e.target.value)} />
-          <select value={f.parentId ?? ''} onChange={(e) => set('parentId', e.target.value)}>
-            <option value="">Não faz parte de outro objetivo</option>
-            {all.filter((x) => x.id !== f.id && x.state !== 'done').map((x) => <option key={x.id} value={x.id}>Parte de: {x.title}</option>)}
-          </select>
-          <label className="row sub"><input type="checkbox" checked={f.state === 'future'} onChange={(e) => set('state', e.target.checked ? 'future' : 'active')} /> Objetivo futuro (ainda não ativo)</label>
-        </>
-      )}
-      <div className="row">
-        <button className="btn ghost" onClick={onDone}>Cancelar</button>
-        <button className="btn primary grow" disabled={!f.title?.trim() || !f.horizon} onClick={() => ui.run(async () => { await A.saveObjective({ ...f, title: f.title!.trim(), horizon: f.horizon! }); onDone(); }, 'Objetivo salvo')}>Salvar</button>
-      </div>
-    </div>
-  );
+function PageRouter({ page, settings, today }: { page: string; settings: Settings; today: string }) {
+  const [name, ...args] = page.split(':');
+  switch (name) {
+    case 'objetivos': return <ObjetivosPage today={today} />;
+    case 'autocuidado': return <AutocuidadoPage settings={settings} today={today} />;
+    case 'saude': return <SaudePage settings={settings} today={today} />;
+    case 'treino-run': return <TreinoRun date={args[0]} blockId={args[1]} fichaId={args[2]} />;
+    case 'alimentacao': return <AlimentacaoPage settings={settings} today={today} />;
+    case 'saude-meds': return <MedsEstoquePage settings={settings} today={today} />;
+    case 'estudos': return <EstudosPage settings={settings} today={today} />;
+    case 'financas': return <FinancasPage today={today} />;
+    case 'inbox': return (<div><PageHead title="Caixa de entrada" sub="Ideias, notas, dúvidas e pendências" /><Inbox /><div className="section"><span className="label">Um dia eu faço</span></div><Pendencias today={today} /></div>);
+    case 'ajustes': return <AjustesPage settings={settings} today={today} />;
+    default: return <div><PageHead title="Página" /><div className="empty">Página não encontrada.</div></div>;
+  }
 }
 
 // ---------- Pendências ----------
 const ACTION_KINDS: ItemKind[] = ['pendencia', 'tarefa', 'compra'];
 
-function Pendencias({ today }: { today: string }) {
+export function Pendencias({ today }: { today: string }) {
   const ui = useUI();
   const items = useLiveQuery(() => db.items.where('state').anyOf('open', 'waiting', 'scheduled').toArray(), [], []);
   const [title, setTitle] = useState('');
@@ -264,7 +171,7 @@ function ItemEditor({ item, today, onClose }: { item: Item; today: string; onClo
 }
 
 // ---------- Caixa de entrada ----------
-function Inbox() {
+export function Inbox() {
   const ui = useUI();
   const [tab, setTab] = usePersistent<'novas' | 'notas' | 'duvidas'>('inboxTab', 'novas');
   const items = useLiveQuery(() => db.items.toArray(), [], []);
@@ -310,7 +217,7 @@ function Inbox() {
 }
 
 // ---------- Medicações ----------
-function Meds({ settings, today }: { settings: Settings; today: string }) {
+export function Meds({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const now = useNow(30000);
   const meds = useLiveQuery(() => db.meds.toArray(), [], []);
@@ -368,7 +275,7 @@ function Meds({ settings, today }: { settings: Settings; today: string }) {
 }
 
 // ---------- Água ----------
-function Agua({ settings, today }: { settings: Settings; today: string }) {
+export function Agua({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const events = useLiveQuery(() => db.events.where('type').equals('water').toArray(), [], []);
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
@@ -409,7 +316,7 @@ function Agua({ settings, today }: { settings: Settings; today: string }) {
 // ---------- Rotinas (modelos) ----------
 const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-function Rotinas({ settings }: { settings: Settings }) {
+export function Rotinas({ settings }: { settings: Settings }) {
   const ui = useUI();
   const templates = useLiveQuery(() => db.templates.toArray(), [], []);
   const [edit, setEdit] = useState<string | null>(null);
@@ -502,7 +409,7 @@ function TemplateEditor({ templateId, settings, onBack }: { templateId: string; 
 }
 
 // ---------- Dados e backup ----------
-function Dados({ settings, today }: { settings: Settings; today: string }) {
+export function Dados({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
@@ -553,7 +460,7 @@ function Dados({ settings, today }: { settings: Settings; today: string }) {
 }
 
 // ---------- Ajustes ----------
-function Ajustes({ settings }: { settings: Settings }) {
+export function Ajustes({ settings }: { settings: Settings }) {
   const ui = useUI();
   const [s, setS] = useState(settings);
   const [alts, setAlts] = useState(settings.percebiAlternatives.join('\n'));

@@ -1,6 +1,6 @@
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
-import { IconCal, IconGrid, IconPlus, IconSun, IconTimer } from './icons';
+import { IconCal, IconGrid, IconSun, IconTimer } from './icons';
 import { UIProvider, useUI, type Tab } from './ui';
 import { Onboarding } from './screens/Onboarding';
 import { Hoje } from './screens/Hoje';
@@ -14,10 +14,11 @@ import type { Settings } from '../core/types';
 export function App() {
   const settings = useSettings();
   const [tab, setTab] = usePersistent<Tab>('tab', 'hoje');
+  const [page, setPage] = usePersistent<string | null>('page', null);
   if (settings === null) return null; // carregando
   if (!settings || !settings.onboarded) return <Onboarding />;
   return (
-    <UIProvider tab={tab} setTab={setTab}>
+    <UIProvider tab={tab} setTab={setTab} page={page} setPage={setPage}>
       <Shell settings={settings} />
     </UIProvider>
   );
@@ -36,17 +37,15 @@ function Shell({ settings }: { settings: Settings }) {
         {ui.tab === 'piloto' && <Piloto settings={settings} date={today} />}
         {ui.tab === 'vida' && <MinhaVida settings={settings} today={today} />}
       </main>
-      {(ui.tab === 'agenda' || ui.tab === 'vida') && (
-      <button className="fab" aria-label="Capturar ideia, tarefa ou pensamento" onClick={() => ui.open({ type: 'capture' })}><IconPlus /></button>
-      )}
       <nav className="tabbar">
+        <div className="brand">MINHA VIDA</div>
         {([
           ['hoje', 'Hoje', <IconSun key="i" />],
           ['agenda', 'Agenda', <IconCal key="i" />],
           ['piloto', 'Piloto', <IconTimer key="i" />],
           ['vida', 'Minha Vida', <IconGrid key="i" />],
         ] as [Tab, string, React.ReactNode][]).map(([k, label, icon]) => (
-          <button key={k} className={ui.tab === k ? 'on' : ''} onClick={() => ui.setTab(k)}>
+          <button key={k} className={ui.tab === k ? 'on' : ''} onClick={() => { if (k === 'vida' && ui.tab === 'vida') ui.goPage(null); ui.setTab(k); }}>
             {icon}
             {label}
           </button>
@@ -54,7 +53,7 @@ function Shell({ settings }: { settings: Settings }) {
       </nav>
       {o?.type === 'capture' && <CaptureSheet kind={o.kind} context={o.context} dump={o.dump} />}
       {o?.type === 'percebi' && <PercebiSheet settings={settings} />}
-      {o?.type === 'ajuda' && <AjudaSheet settings={settings} date={today} />}
+      {o?.type === 'ajuda' && <AjudaSheet settings={settings} date={today} initial={o.mode} />}
       {o?.type === 'revisao' && <Revisao date={o.date} settings={settings} />}
       {o?.type === 'block' && <BlockSheet date={o.date} blockId={o.blockId} settings={settings} />}
       {o?.type === 'priority' && <PrioritySheet date={o.date} />}

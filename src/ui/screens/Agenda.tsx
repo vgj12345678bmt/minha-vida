@@ -5,16 +5,20 @@ import { computeTimer } from '../../core/timer';
 import { CATEGORY_LABEL, type DayPlan, type Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
-import { IconBack } from '../icons';
+import { IconBack, IconMic } from '../icons';
 import { useDayEvents, useNow, usePersistent } from '../hooks';
 import { useUI } from '../ui';
 
 export function Agenda({ settings, today }: { settings: Settings; today: string }) {
+  const ui = useUI();
   const [view, setView] = usePersistent<'dia' | 'semana' | 'mes'>('agendaView', 'dia');
   const [date, setDate] = useState(today);
   return (
     <div>
-      <div className="top"><h1>Agenda</h1></div>
+      <div className="top">
+        <div><h1>Minha agenda</h1><div className="sub">{longDate(today)}</div></div>
+        <button className="iconbtn" aria-label="Capturar por voz ou texto" onClick={() => ui.open({ type: 'capture' })}><IconMic /></button>
+      </div>
       <div className="seg" style={{ marginBottom: 14 }}>
         {(['dia', 'semana', 'mes'] as const).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v === 'dia' ? 'Dia' : v === 'semana' ? 'Semana' : 'Mês'}</button>
@@ -47,26 +51,26 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
   return (
     <div>
       <div className="row" style={{ marginBottom: 10 }}>
-        <button className="iconbtn" aria-label="Dia anterior" onClick={() => setDate(addDays(date, -1))}><IconBack /></button>
+        <button className="iconbtn plain" aria-label="Dia anterior" onClick={() => setDate(addDays(date, -1))}><IconBack /></button>
         <div className="grow" style={{ textAlign: 'center' }}>
           <b>{longDate(date)}</b>
           {date === today && <div className="sub">hoje</div>}
         </div>
-        <button className="iconbtn" aria-label="Próximo dia" style={{ transform: 'scaleX(-1)' }} onClick={() => setDate(addDays(date, 1))}><IconBack /></button>
+        <button className="iconbtn plain" aria-label="Próximo dia" style={{ transform: 'scaleX(-1)' }} onClick={() => setDate(addDays(date, 1))}><IconBack /></button>
       </div>
 
-      <button className="card" style={{ width: '100%', textAlign: 'left', marginBottom: 12 }} onClick={() => ui.open({ type: 'priority', date })}>
-        <div className="label">Prioridade</div>
-        <b>{plan.priority?.text ?? <span className="sub">Escolher</span>}</b>
+      <button className={`priority${plan.priority ? '' : ' empty-p'}`} onClick={() => ui.open({ type: 'priority', date })}>
+        <span className="label">Prioridade</span>
+        <div className="ttl">{plan.priority?.text ?? 'Escolher'}</div>
       </button>
 
       <div className="section">
         <span className="label">
-          {plan.templateName}
+          {weekdayName(date)} · {plan.templateName}
           {plan.adjusted && <span className="badge" style={{ marginLeft: 8 }}>ajustado</span>}
           {plan.essentialMode && <span className="badge warn" style={{ marginLeft: 8 }}>modo essencial</span>}
         </span>
-        <button className="link" onClick={() => setPickTemplate(!pickTemplate)}>Trocar modelo</button>
+        <button className="link" style={{ whiteSpace: "nowrap" }} onClick={() => setPickTemplate(!pickTemplate)}>Editar dia</button>
       </div>
       {pickTemplate && (
         <div className="chips" style={{ marginBottom: 12 }}>
@@ -85,16 +89,17 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
               <span className="time">{b.start}</span>
               <span className={`bar ${b.kind === 'anchor' ? 'anchor' : b.category}`} />
               <div className="grow">
-                <div className="ttl" style={{ fontWeight: 600 }}>{b.title}</div>
-                <div className="meta">
-                  {b.kind === 'anchor' ? 'Âncora' : b.kind === 'fixed' ? 'Fixo' : b.kind === 'protected' ? `${CATEGORY_LABEL[b.category]} protegido` : CATEGORY_LABEL[b.category]}
-                  {b.duration ? ` · ${b.duration} min` : ''}
-                  {real && ` · real ${real}`}
-                  {b.status === 'partial' && ' · parcial'}
-                  {b.status === 'active' && ' · em andamento'}
-                  {b.status === 'paused' && ' · pausado'}
-                </div>
+                <div className="ttl">{b.title}</div>
+                {(real || b.status === 'partial' || b.status === 'active' || b.status === 'paused') && (
+                  <div className="meta">
+                    {real && `real ${real}`}
+                    {b.status === 'partial' && ' · parcial'}
+                    {b.status === 'active' && ' · em andamento'}
+                    {b.status === 'paused' && ' · pausado'}
+                  </div>
+                )}
               </div>
+              <span className="tag">{b.kind === 'anchor' ? 'Âncora' : b.kind === 'fixed' ? 'Fixo' : b.kind === 'protected' ? CATEGORY_LABEL[b.category] : b.category === 'estudo' || b.category === 'pendencia' ? (b.category === 'pendencia' ? 'Pendência' : `${b.duration} min`) : CATEGORY_LABEL[b.category]}</span>
             </button>
           );
         })}
@@ -106,9 +111,10 @@ function DayView({ date, setDate, today }: { date: string; setDate: (d: string) 
       ) : (
         <AddBlock date={date} onDone={() => setAdding(false)} />
       )}
-      {date > today && (
-        <button className="btn primary" style={{ width: '100%', marginTop: 10 }} onClick={() => ui.open({ type: 'revisao', date })}>Revisar este dia</button>
-      )}
+      <button className="card tap" style={{ marginTop: 14 }} onClick={() => ui.open({ type: 'revisao', date: date > today ? date : addDays(today, 1) })}>
+        <div className="ttl">{date > today ? 'Revisar este dia' : 'Planejamento de amanhã'}</div>
+        <div className="row"><span className="meta grow">Modelo pronto · revisar, não reconstruir</span><span className="link">Abrir revisão ›</span></div>
+      </button>
       <p className="sub" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Minha Vida › Rotinas.</p>
     </div>
   );
@@ -120,18 +126,35 @@ function AddBlock({ date, onDone }: { date: string; onDone: () => void }) {
   const [start, setStart] = useState('10:00');
   const [duration, setDuration] = useState(30);
   const [fixed, setFixed] = useState(false);
+  const [prep, setPrep] = useState(0);
   return (
     <div className="card stack" style={{ marginTop: 12 }}>
       <input type="text" placeholder="O quê? Ex.: Consulta dermatologista" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
       <div className="row">
         <input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-        <input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
-        <span className="sub">min</span>
+        <input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="inline-num" />
+        <span className="meta">min</span>
       </div>
-      <label className="row sub"><input type="checkbox" checked={fixed} onChange={(e) => setFixed(e.target.checked)} /> Compromisso fixo (não muda de horário)</label>
-      <div className="row">
+      <label className="row meta"><input type="checkbox" checked={fixed} onChange={(e) => setFixed(e.target.checked)} /> Compromisso com hora marcada (consulta, aula…)</label>
+      {fixed && (
+        <div className="row">
+          <span className="grow meta">Tempo para me arrumar e sair</span>
+          <div className="stepper"><button onClick={() => setPrep(Math.max(0, prep - 15))}>−</button><span>{prep}</span><button onClick={() => setPrep(prep + 15)}>+</button></div>
+          <span className="meta">min</span>
+        </div>
+      )}
+      <div className="btnrow">
+        <button className="btn primary" disabled={!title.trim()} onClick={() => ui.run(async () => {
+          if (fixed) {
+            const a = await A.saveAppt({ title: title.trim(), date, start, duration, category: 'outro', prepMin: prep || undefined, source: { type: 'manual' } });
+            onDone();
+            return () => A.deleteAppt(a.id).then(() => undefined);
+          }
+          const u = await A.addBlock(date, { title: title.trim(), start, duration, category: 'outro', kind: 'flexible', timed: true });
+          onDone();
+          return u;
+        }, fixed && prep ? `Adicionado, com aviso para se arrumar ${prep} min antes` : 'Adicionado')}>Adicionar</button>
         <button className="btn ghost" onClick={onDone}>Cancelar</button>
-        <button className="btn primary grow" disabled={!title.trim()} onClick={() => ui.run(async () => { const u = await A.addBlock(date, { title: title.trim(), start, duration, category: fixed ? 'outro' : 'outro', kind: fixed ? 'fixed' : 'flexible', timed: true }); onDone(); return u; }, 'Adicionado')}>Adicionar</button>
       </div>
     </div>
   );

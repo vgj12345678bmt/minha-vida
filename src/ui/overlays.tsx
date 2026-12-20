@@ -180,12 +180,11 @@ export function BlockSheet({ date, blockId, settings }: { date: string; blockId:
     <Sheet onClose={ui.close} title="Atividade">
       <div className="stack">
         <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <div className="row">
-          <input type="time" value={start} disabled={b.kind === 'fixed' && b.status !== 'planned'} onChange={(e) => setStart(e.target.value)} />
-          <input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
-          <span className="sub">min</span>
+        <div className="grid2">
+          <label className="field"><span>Início</span><input type="time" value={start} disabled={b.kind === 'fixed' && b.status !== 'planned'} onChange={(e) => setStart(e.target.value)} /></label>
+          <label className="field"><span>Duração (min)</span><input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></label>
         </div>
-        <div className="row">
+        <div className="chips">
           {[-15, 15, 30, 60].map((d) => (
             <button key={d} className="btn small" onClick={() => setStart(fromMin(dayMin(start, settings.dayStartHour) + d))}>{d > 0 ? `+${d}` : d} min</button>
           ))}
@@ -202,11 +201,38 @@ export function BlockSheet({ date, blockId, settings }: { date: string; blockId:
             <button className="btn" style={{ gridColumn: 'span 2' }} onClick={() => ui.run(async () => { const u = await A.skipBlock(date, b.id); ui.close(); return u; }, 'Fica para outro dia')}>Deixar para outro dia</button>
           </div>
         )}
-        {(b.status === 'done' || b.status === 'partial') && (
-          <button className="btn" onClick={() => ui.run(async () => { const u = await A.updateBlock(date, b.id, { status: 'planned' }); ui.close(); return u; }, 'Reaberto')}>Reabrir (corrigir)</button>
+        {(b.status === 'active' || b.status === 'paused') && (
+          <button className="btn" onClick={() => ui.run(async () => { const u = await A.cancelStart(date, b.id); ui.close(); return u; }, 'Início apagado. Nada foi contado.')}>Apertei Comecei sem querer</button>
         )}
+        {(b.status === 'done' || b.status === 'partial' || b.status === 'skipped') && (
+          <button className="btn" onClick={() => ui.run(async () => { const u = await A.reopenBlock(date, b.id); ui.close(); return u; }, 'Desmarcado')}>Desmarcar (foi engano)</button>
+        )}
+        <CorrectTimes date={date} blockId={b.id} startedAt={t.startedAt} endedAt={t.endedAt} />
+        <button className="btn ghost danger" onClick={() => ui.run(async () => { const u = await A.removeBlock(date, b.id); ui.close(); return u; }, 'Tirado só deste dia')}>Tirar só deste dia</button>
       </div>
     </Sheet>
+  );
+}
+
+const hhmm = (ts?: number) => (ts ? new Date(ts).toTimeString().slice(0, 5) : '');
+
+/** Corrigir o horário real: para quando esqueci de apertar, ou apertei na hora errada. */
+function CorrectTimes({ date, blockId, startedAt, endedAt }: { date: string; blockId: string; startedAt?: number; endedAt?: number }) {
+  const ui = useUI();
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState(hhmm(startedAt));
+  const [end, setEnd] = useState(hhmm(endedAt));
+  if (!open) return <button className="btn" onClick={() => setOpen(true)}>Corrigir horário real</button>;
+  return (
+    <div className="card stack">
+      <span className="label">Horário real</span>
+      <div className="grid2">
+        <label className="field"><span>Comecei às</span><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+        <label className="field"><span>Terminei às</span><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      </div>
+      <p className="meta">Deixe “Terminei” vazio se ainda está fazendo.</p>
+      <button className="btn primary" disabled={!start} onClick={() => ui.run(async () => { const u = await A.correctTimes(date, blockId, start, end || undefined); setOpen(false); ui.close(); return u; }, 'Horário corrigido')}>Salvar correção</button>
+    </div>
   );
 }
 
@@ -214,9 +240,9 @@ export function BlockSheet({ date, blockId, settings }: { date: string; blockId:
 
 type Mode = null | 'travada' | 'entediada' | 'retomar' | 'arrumar' | 'recomecar';
 
-export function AjudaSheet({ settings, date }: { settings: Settings; date: string }) {
+export function AjudaSheet({ settings, date, initial }: { settings: Settings; date: string; initial?: Mode }) {
   const ui = useUI();
-  const [mode, setMode] = useState<Mode>(null);
+  const [mode, setMode] = useState<Mode>(initial ?? null);
   const plan = useLiveQuery(() => db.plans.get(date), [date]);
   const events = useLiveQuery(() => db.events.where('date').equals(date).toArray(), [date], []);
   const now = Date.now();

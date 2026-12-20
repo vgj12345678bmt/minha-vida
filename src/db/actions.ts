@@ -4,7 +4,8 @@ import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd } from '../c
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks } from '../core/templates';
-import type { AppEvent, DayPlan, EventType, Item, ItemKind, Medication, Objective, PlanBlock, Priority, Settings } from '../core/types';
+import type { AppEvent, Appt, DayPlan, EventType, Item, ItemKind, Medication, Objective, PlanBlock, Priority, Settings } from '../core/types';
+import { tsOf } from '../core/dates';
 import { db } from './db';
 
 export type Undo = () => Promise<void>;
@@ -72,8 +73,56 @@ export async function ensurePlan(date: string): Promise<DayPlan> {
       slot.firstStep = scheduled.nextStep ?? slot.firstStep;
     }
   }
+  const appts = await db.appts.where('date').equals(date).toArray();
+  for (const a of appts) insertApptBlocks(plan, a, s.dayStartHour);
   await db.plans.put(plan);
   return plan;
+}
+
+/** Coloca um compromisso no plano do dia (e o tempo de se arrumar antes, se houver). */
+function insertApptBlocks(p: DayPlan, a: Appt, dayStartHour: number) {
+  if (p.blocks.some((b) => b.apptId === a.id)) return;
+  const blocks: PlanBlock[] = [];
+  const lead = (a.prepMin ?? 0) + (a.travelMin ?? 0);
+  if (lead > 0) {
+    const prepStart = fromMin(Math.max(0, dayMin(a.start, dayStartHour) - lead));
+    blocks.push({ id: newId(), title: `Arrumar-se e sair · ${a.title}`, start: prepStart, duration: lead, category: 'autocuidado', kind: 'fixed', status: 'planned', apptId: a.id, timed: true, firstStep: 'Separar a roupa e o que levar.' });
+  }
+  blocks.push({ id: newId(), title: a.title, start: a.start, duration: a.duration, category: a.category, kind: 'fixed', status: 'planned', apptId: a.id });
+  p.blocks = sortBlocks([...p.blocks, ...blocks], dayStartHour);
+}
+
+/** Compromisso com data e hora: fonte única. Aparece na agenda daquele dia, sem duplicar. */
+export async function saveAppt(a: Omit<Appt, 'id'> & { id?: string }): Promise<Appt> {
+  const s = await settingsOrThrow();
+  const appt: Appt = { ...a, id: a.id ?? newId() };
+  const old = a.id ? await db.appts.get(a.id) : undefined;
+  await db.appts.put(appt);
+  // remove versão anterior dos planos já criados
+  for (const d of new Set([old?.date, appt.date].filter(Boolean) as string[])) {
+    const plan = await db.plans.get(d);
+    if (!plan) continue;
+    plan.blocks = plan.blocks.filter((b) => b.apptId !== appt.id || b.status !== 'planned');
+    if (d === appt.date) insertApptBlocks(plan, appt, s.dayStartHour);
+    await db.plans.put(plan);
+  }
+  return appt;
+}
+
+export async function deleteAppt(id: string): Promise<Undo> {
+  const before = await db.appts.get(id);
+  if (!before) return async () => {};
+  const plan = await db.plans.get(before.date);
+  const planBefore = plan ? structuredClone(plan) : undefined;
+  await db.appts.delete(id);
+  if (plan) {
+    plan.blocks = plan.blocks.filter((b) => b.apptId !== id || b.status !== 'planned');
+    await db.plans.put(plan);
+  }
+  return async () => {
+    await db.appts.put(before);
+    if (planBefore) await db.plans.put(planBefore);
+  };
 }
 
 async function mutatePlan(date: string, fn: (p: DayPlan) => void): Promise<Undo> {
@@ -174,10 +223,14 @@ export async function finishBlock(date: string, blockId: string, now = Date.now(
     itemBefore = await db.items.get(b.itemId);
     if (itemBefore) await db.items.update(b.itemId, { state: 'done', updatedAt: Date.now() });
   }
+  // desafio vinculado a esta atividade conclui junto (um registro só)
+  const linked = (await db.challenges.where('date').equals(date).toArray()).filter((c) => c.blockId === blockId && c.state !== 'done');
+  for (const c of linked) await db.challenges.update(c.id, { state: 'done' });
   return async () => {
     await undoEvents(evIds);
     await u();
     if (itemBefore) await db.items.put(itemBefore);
+    for (const c of linked) await db.challenges.put(c);
   };
 }
 
@@ -337,8 +390,19 @@ export async function addWaterContainer(name: string, ml: number, makeDefault = 
 export async function logDose(slot: DoseSlot): Promise<Undo> {
   const date = await today();
   const ids: string[] = [];
-  for (const m of slot.meds) ids.push((await addEvent('med', date, undefined, { medId: m.id, name: m.name, time: slot.time })).id);
-  return () => undoEvents(ids);
+  const before: Medication[] = [];
+  for (const m of slot.meds) {
+    ids.push((await addEvent('med', date, undefined, { medId: m.id, name: m.name, time: slot.time })).id);
+    const cur = await db.meds.get(m.id);
+    if (cur && typeof cur.stock === 'number') {
+      before.push(structuredClone(cur));
+      await db.meds.update(m.id, { stock: Math.max(0, cur.stock - (cur.perDose ?? 1)) });
+    }
+  }
+  return async () => {
+    await undoEvents(ids);
+    for (const m of before) await db.meds.put(m);
+  };
 }
 
 export async function logPercebi(context?: string, alternative?: string): Promise<AppEvent> {
@@ -443,4 +507,147 @@ export async function saveMed(m: Partial<Medication> & { name: string; times: st
 
 export async function tomorrowOf(date: string) {
   return addDays(date, 1);
+}
+
+// ---------- correções: tudo pode ser desfeito ou ajustado depois ----------
+
+async function blockEvents(date: string, blockId: string) {
+  return (await db.events.where('blockId').equals(blockId).toArray()).filter((e) => e.date === date && !e.undone);
+}
+
+/** "Iniciei sem querer": apaga o início e volta a atividade para "a fazer", sem deixar tempo registrado. */
+export async function cancelStart(date: string, blockId: string): Promise<Undo> {
+  const evs = await blockEvents(date, blockId);
+  await undoEvents(evs.map((e) => e.id));
+  const u = await mutatePlan(date, (p) => {
+    findBlock(p, blockId).status = 'planned';
+  });
+  return async () => {
+    await db.events.where('id').anyOf(evs.map((e) => e.id)).modify({ undone: false });
+    await u();
+  };
+}
+
+/** Desmarcar uma atividade concluída (ou pulada) por engano. */
+export async function reopenBlock(date: string, blockId: string): Promise<Undo> {
+  const evs = (await blockEvents(date, blockId)).filter((e) => e.type === 'finish');
+  await undoEvents(evs.map((e) => e.id));
+  const plan = await ensurePlan(date);
+  const hadStart = (await blockEvents(date, blockId)).some((e) => e.type === 'start');
+  const b = findBlock(plan, blockId);
+  const u = await mutatePlan(date, (p) => {
+    const x = findBlock(p, blockId);
+    x.status = hadStart ? 'paused' : 'planned';
+    x.skipReason = undefined;
+  });
+  let itemBefore: Item | undefined;
+  if (b.itemId) {
+    itemBefore = await db.items.get(b.itemId);
+    await db.items.update(b.itemId, { state: 'scheduled', updatedAt: Date.now() });
+  }
+  return async () => {
+    await db.events.where('id').anyOf(evs.map((e) => e.id)).modify({ undone: false });
+    await u();
+    if (itemBefore) await db.items.put(itemBefore);
+  };
+}
+
+/** Corrigir os horários reais (ex.: esqueci de apertar Comecei/Concluí). Substitui o registro desta atividade. */
+export async function correctTimes(date: string, blockId: string, start: string, end?: string): Promise<Undo> {
+  const s = await settingsOrThrow();
+  const evs = await blockEvents(date, blockId);
+  await undoEvents(evs.map((e) => e.id));
+  const startTs = tsOf(date, start, s.dayStartHour);
+  const ids = [(await addEvent('start', date, blockId, { corrected: true }, startTs)).id];
+  let endTs: number | undefined;
+  if (end) {
+    endTs = tsOf(date, end, s.dayStartHour);
+    if (endTs <= startTs) throw new Error('O fim precisa ser depois do início.');
+    ids.push((await addEvent('finish', date, blockId, { corrected: true }, endTs)).id);
+  }
+  const u = await mutatePlan(date, (p) => {
+    findBlock(p, blockId).status = end ? 'done' : 'active';
+  });
+  return async () => {
+    await undoEvents(ids);
+    await db.events.where('id').anyOf(evs.map((e) => e.id)).modify({ undone: false });
+    await u();
+  };
+}
+
+/** Tirar uma atividade só deste dia (o modelo não muda). */
+export async function removeBlock(date: string, blockId: string): Promise<Undo> {
+  const evs = await blockEvents(date, blockId);
+  await undoEvents(evs.map((e) => e.id));
+  const u = await mutatePlan(date, (p) => {
+    p.blocks = p.blocks.filter((b) => b.id !== blockId);
+    p.adjusted = true;
+  });
+  return async () => {
+    await db.events.where('id').anyOf(evs.map((e) => e.id)).modify({ undone: false });
+    await u();
+  };
+}
+
+/** Apagar um registro avulso (água, Tomei, Percebi...). */
+export async function undoEvent(id: string): Promise<Undo> {
+  const e = await db.events.get(id);
+  await undoEvents([id]);
+  if (e?.type === 'med' && e.data?.medId) {
+    const m = await db.meds.get(String(e.data.medId));
+    if (m && typeof m.stock === 'number') await db.meds.update(m.id, { stock: m.stock + (m.perDose ?? 1) });
+  }
+  return async () => {
+    await db.events.update(id, { undone: false });
+    if (e?.type === 'med' && e.data?.medId) {
+      const m = await db.meds.get(String(e.data.medId));
+      if (m && typeof m.stock === 'number') await db.meds.update(m.id, { stock: Math.max(0, m.stock - (m.perDose ?? 1)) });
+    }
+  };
+}
+
+export async function deleteObjective(id: string): Promise<Undo> {
+  const before = await db.objectives.get(id);
+  const children = await db.objectives.filter((o) => o.parentId === id).toArray();
+  await db.objectives.delete(id);
+  for (const c of children) await db.objectives.update(c.id, { parentId: before?.parentId });
+  return async () => {
+    if (before) await db.objectives.put(before);
+    for (const c of children) await db.objectives.put(c);
+  };
+}
+
+export async function deleteMed(id: string): Promise<Undo> {
+  const before = await db.meds.get(id);
+  await db.meds.delete(id);
+  return async () => {
+    if (before) await db.meds.put(before);
+  };
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<void> {
+  const s = await settingsOrThrow();
+  await db.settings.put({ ...s, ...patch });
+}
+
+// ---------- sono ----------
+
+export async function logSleepStart(now = Date.now()): Promise<Undo> {
+  const date = await today(now - 4 * 3600_000 + 4 * 3600_000);
+  const before = await db.sleep.get(date);
+  await db.sleep.put({ ...(before ?? { date }), bed: now });
+  return async () => {
+    if (before) await db.sleep.put(before);
+    else await db.sleep.delete(date);
+  };
+}
+
+export async function logWakeUp(now = Date.now()): Promise<void> {
+  const date = await today(now);
+  await logWake();
+  // o sono de ontem termina agora
+  const y = addDays(date, -1);
+  const prev = await db.sleep.get(y);
+  if (prev && prev.bed && !prev.wake) await db.sleep.put({ ...prev, wake: now });
+  else if (!prev) await db.sleep.put({ date: y, wake: now });
 }

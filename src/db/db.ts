@@ -1,5 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { AppEvent, DayPlan, DayTemplate, Item, Medication, Objective, Settings } from '../core/types';
+import type {
+  AppEvent, Appt, CardioLog, CareCycle, CareRoutine, Challenge, Course, DayPlan, DayTemplate, Ficha, FinAccount, FinBill,
+  FinBucket, FinMonth, Item, MealFav, MealLog, MeasureLog, Medication, Objective, Product, Settings, SleepLog, Wish,
+  WorkLog, WorkoutLog, WorkType,
+} from '../core/types';
 
 // Banco local no iPhone (IndexedDB). Cada toque grava na hora; funciona sem internet.
 export class MinhaVidaDB extends Dexie {
@@ -10,6 +14,26 @@ export class MinhaVidaDB extends Dexie {
   items!: EntityTable<Item, 'id'>;
   meds!: EntityTable<Medication, 'id'>;
   objectives!: EntityTable<Objective, 'id'>;
+  appts!: EntityTable<Appt, 'id'>;
+  routines!: EntityTable<CareRoutine, 'id'>;
+  cycles!: EntityTable<CareCycle, 'id'>;
+  products!: EntityTable<Product, 'id'>;
+  fichas!: EntityTable<Ficha, 'id'>;
+  workouts!: EntityTable<WorkoutLog, 'id'>;
+  cardio!: EntityTable<CardioLog, 'id'>;
+  measures!: EntityTable<MeasureLog, 'id'>;
+  mealFavs!: EntityTable<MealFav, 'id'>;
+  meals!: EntityTable<MealLog, 'id'>;
+  sleep!: EntityTable<SleepLog, 'date'>;
+  courses!: EntityTable<Course, 'id'>;
+  challenges!: EntityTable<Challenge, 'id'>;
+  accounts!: EntityTable<FinAccount, 'id'>;
+  buckets!: EntityTable<FinBucket, 'id'>;
+  bills!: EntityTable<FinBill, 'id'>;
+  workTypes!: EntityTable<WorkType, 'id'>;
+  workLogs!: EntityTable<WorkLog, 'id'>;
+  wishes!: EntityTable<Wish, 'id'>;
+  finMonths!: EntityTable<FinMonth, 'month'>;
 
   constructor(name = 'minha-vida') {
     super(name);
@@ -22,6 +46,29 @@ export class MinhaVidaDB extends Dexie {
       meds: 'id',
       objectives: 'id, horizon, state',
     });
+    // v2: novos módulos. Os dados da v1 são preservados.
+    this.version(2).stores({
+      appts: 'id, date',
+      routines: 'id',
+      cycles: 'id',
+      products: 'id, restock',
+      fichas: 'id',
+      workouts: 'id, date, fichaId',
+      cardio: 'id, date',
+      measures: 'id, date',
+      mealFavs: 'id',
+      meals: 'id, date',
+      sleep: 'date',
+      courses: 'id',
+      challenges: 'id, date',
+      accounts: 'id',
+      buckets: 'id',
+      bills: 'id',
+      workTypes: 'id',
+      workLogs: 'id, date, status, typeId',
+      wishes: 'id, decision',
+      finMonths: 'month',
+    });
   }
 }
 
@@ -31,3 +78,9 @@ export let db = new MinhaVidaDB();
 export function setDb(d: MinhaVidaDB) {
   db = d;
 }
+
+export const ALL_TABLES = [
+  'settings', 'templates', 'plans', 'events', 'items', 'meds', 'objectives', 'appts', 'routines', 'cycles', 'products',
+  'fichas', 'workouts', 'cardio', 'measures', 'mealFavs', 'meals', 'sleep', 'courses', 'challenges', 'accounts',
+  'buckets', 'bills', 'workTypes', 'workLogs', 'wishes', 'finMonths',
+] as const;

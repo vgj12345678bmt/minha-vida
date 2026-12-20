@@ -41,6 +41,9 @@ export interface TemplateBlock {
   firstStep?: string;
   essential?: boolean; // aparece no Modo essencial
   timed?: boolean; // medido pelo Piloto (tempo real)
+  routineId?: string; // sequência guiada (skincare etc.)
+  courseId?: string; // curso de estudo vinculado
+  fichaId?: string; // ficha de treino vinculada
 }
 
 export interface DayTemplate {
@@ -58,6 +61,7 @@ export interface PlanBlock extends TemplateBlock {
   itemId?: string; // pendência vinculada
   units?: { label: string; target?: number; done: number; marks: number[] }; // marcas = timestamps de cada +1
   skipReason?: string;
+  apptId?: string; // compromisso (consulta, plantão) que gerou o bloco
 }
 
 export interface Priority {
@@ -87,7 +91,9 @@ export type EventType =
   | 'med'
   | 'percebi'
   | 'wake'
-  | 'capture';
+  | 'capture'
+  | 'sleep'
+  | 'cancel';
 
 export interface AppEvent {
   id: string;
@@ -132,6 +138,12 @@ export interface Medication {
   name: string;
   times: string[]; // HH:MM prescritos (cadastrados pela usuária)
   active: boolean;
+  presentation?: string;
+  stock?: number; // unidades disponíveis (opcional)
+  perDose?: number; // unidades por tomada (padrão 1)
+  rxRequired?: boolean;
+  rxValidUntil?: string;
+  leadDays?: number; // avisar com quantos dias de antecedência (padrão 7)
 }
 
 export type Horizon = '1s' | '1m' | '3m' | '6m' | '1a';
@@ -156,6 +168,11 @@ export interface Objective {
   nextAction?: string;
   criterion?: string;
   parentId?: string;
+  milestones?: { id: string; text: string; done: boolean }[];
+  priority?: 1 | 2 | 3;
+  hoursPerWeek?: number; // disponibilidade de tempo
+  minPerUnit?: number; // duração estimada por unidade
+  daysPerWeek?: number; // dias disponíveis por semana (padrão 7)
   state: 'active' | 'future' | 'paused' | 'done';
   createdAt: number;
   progressLog?: { ts: number; delta: number }[];
@@ -179,8 +196,172 @@ export interface Settings {
   defaultWaterId?: string;
   waterGoalMl?: number;
   percebiAlternatives: string[];
+  name?: string; // como o app te chama (opcional)
+  challengesPerDay?: number; // 0 a 3
+  challengeAreas?: string[];
+  measureNames?: string[];
+  cardioModes?: string[];
+  studyWeeklyHours?: number;
   lastBackupAt?: number;
   reviewTime: string; // horário da revisão noturna
 }
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+// ---------- Compromissos (fonte única para consultas, plantões e cuidados marcados) ----------
+export interface Appt {
+  id: string;
+  title: string;
+  date: string;
+  start: string;
+  duration: number;
+  category: Category;
+  prepMin?: number; // tempo para se arrumar
+  travelMin?: number; // deslocamento
+  source?: { type: 'care' | 'work' | 'manual'; id?: string };
+  notes?: string;
+}
+
+// ---------- Autocuidado ----------
+export interface CareRoutine {
+  id: string;
+  name: string;
+  steps: { id: string; text: string; productId?: string }[];
+}
+
+export type CareStage = 'ok' | 'marcar' | 'pedido' | 'confirmado';
+export interface CareCycle {
+  id: string;
+  name: string; // ex.: sobrancelha
+  everyDays: number;
+  lastDone?: string;
+  stage: CareStage;
+  contact?: string;
+  message?: string;
+  apptId?: string;
+  prepMin?: number;
+  durationMin?: number;
+  history: string[];
+}
+
+export type StockLevel = 'cheio' | 'metade' | 'acabando' | 'acabou';
+export type RestockState = 'ok' | 'precisa' | 'comprado' | 'aguardando';
+export interface Product {
+  id: string;
+  name: string;
+  mode: 'count' | 'level';
+  qty?: number;
+  unit?: string;
+  perDay?: number;
+  level?: StockLevel;
+  leadDays?: number;
+  restock: RestockState;
+  essential?: boolean;
+  updatedAt: number;
+}
+
+// ---------- Saúde ----------
+export interface Exercise { id: string; name: string; sets: number; reps: string; load?: number; rest?: number; alt?: string }
+export interface Ficha { id: string; name: string; exercises: Exercise[] }
+export interface WorkoutSet { reps?: number; load?: number }
+export interface WorkoutLog {
+  id: string;
+  date: string;
+  fichaId: string;
+  fichaName: string;
+  entries: { exId: string; name: string; sets: WorkoutSet[]; usedAlt?: boolean }[];
+  rpe?: number;
+  createdAt: number;
+}
+export interface CardioLog { id: string; date: string; mode: string; minutes: number; km?: number; createdAt: number }
+export interface MeasureLog { id: string; date: string; values: Record<string, number>; createdAt: number }
+export interface MealFav { id: string; name: string; meal?: string }
+export interface MealLog { id: string; date: string; ts: number; meal: string; text: string }
+export interface SleepLog { date: string; bed?: number; wake?: number; rested?: 1 | 2 | 3 }
+
+// ---------- Estudos ----------
+export interface Course {
+  id: string;
+  name: string;
+  link?: string;
+  total?: number;
+  done: number;
+  unit: string;
+  where?: string; // onde parei
+  objectiveId?: string;
+  archived?: boolean;
+}
+
+// ---------- Desafios ----------
+export interface Challenge {
+  id: string;
+  date: string;
+  text: string;
+  area?: string;
+  objectiveId?: string;
+  blockId?: string;
+  state: 'open' | 'done' | 'skip';
+}
+
+// ---------- Finanças ----------
+export interface FinAccount { id: string; name: string; balance: number; updatedAt: number; history: { ts: number; value: number }[] }
+export interface FinBucket {
+  id: string;
+  name: string;
+  kind: 'reserva' | 'meta';
+  reserved: number;
+  target?: number;
+  deadline?: string;
+  priority?: 1 | 2 | 3;
+  why?: string;
+  monthly?: number; // contribuição planejada por mês
+  objectiveId?: string;
+  history: { ts: number; delta: number }[];
+}
+export interface FinBill {
+  id: string;
+  name: string;
+  amount: number;
+  group: 'essencial' | 'conforto';
+  dueDay?: number;
+  paidMonths: string[];
+  active: boolean;
+}
+export interface WorkType {
+  id: string;
+  name: string;
+  kind: 'plantao' | 'procedimento' | 'outro';
+  net: number; // valor líquido habitual
+  gross?: number;
+  hours?: number;
+  place?: string;
+  archived?: boolean;
+}
+export type WorkStatus = 'previsto' | 'confirmado' | 'realizado' | 'recebido';
+export interface WorkLog {
+  id: string;
+  typeId: string;
+  name: string; // cópia no momento do registro
+  unitNet: number; // cópia: mudar o valor habitual não altera o histórico
+  qty: number;
+  date: string;
+  start?: string;
+  hours?: number;
+  status: WorkStatus;
+  payDate?: string;
+  receivedAt?: string;
+  apptId?: string;
+  notes?: string;
+}
+export interface Wish {
+  id: string;
+  title: string;
+  value: number;
+  kind: 'reposicao' | 'necessidade' | 'desejo' | 'planejada';
+  reason?: string;
+  similar?: boolean;
+  waitUntil?: string;
+  decision: 'pensando' | 'espera' | 'comprar' | 'comprei' | 'desisti';
+  createdAt: number;
+}
+export interface FinMonth { month: string; startFree?: number; scenario?: 'essencial' | 'confortavel' | 'objetivos'; lastReview?: number }
