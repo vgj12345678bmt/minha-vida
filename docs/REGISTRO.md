@@ -4,7 +4,7 @@ Leia este arquivo antes de qualquer trabalho novo. Atualize-o ao fim de cada eta
 
 ## Ponto exato de retomada
 
-- **Fase atual:** P1 publicada (primeira versão utilizável). Próxima: P2.
+- **Fase atual:** P1 publicada (primeira versão utilizável) em https://vgj12345678bmt.github.io/minha-vida/ (GitHub Pages, fonte: GitHub Actions, deploy a cada push na main). Próxima: P2.
 - **Próximo passo:** P2 = tempo real e relatórios simples (previsto × real por categoria, atraso para começar),
   Desafios diários (até 3, ligados a objetivos, concluem sozinhos quando a atividade vinculada termina),
   Verificador de alinhamento completo na revisão semanal.
