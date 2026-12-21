@@ -4,8 +4,14 @@ Leia este arquivo antes de qualquer trabalho novo. Atualize-o ao fim de cada eta
 
 ## Ponto exato de retomada
 
-- **Fase atual:** versão 2 (refeita após teste real da v1). Inclui P1–P5 em versão utilizável: novo visual, desfazer em tudo, mapa de objetivos, finanças, autocuidado, estoque, treino, alimentação, sono e estudos.
-- **Próximo passo:** coletar o retorno da usuária no iPhone (Safari) e corrigir o que aparecer. Depois: passkey/bloqueio, plano semanal de refeições dentro do backup, refinamentos de relatórios.
+- **Fase atual:** versão 3 (reorganização aprovada pela usuária em 21/12, proposta visual: https://claude.ai/artifact/RR8NXBdHeMMzMtvyifqc2t).
+  - Tema sempre claro (sem modo escuro).
+  - 4 abas: Hoje · Semana · Objetivos · Mais. O antigo Piloto virou "Fazendo agora" dentro de Hoje.
+  - Hoje: prioridade, relógio de 12 h colorido, cartão grande do agora, água/remédio, um único "+".
+  - Semana: linha do dia com arrastar (segurar ~0,3 s no iPhone) e redimensionar; só compromissos e sono travados; "Estou atrasada".
+  - Objetivos: objetivo no centro → ações todo dia / toda semana / todo mês, que viram atividades na agenda (`Objective.actions`, `insertObjectiveBlocks`, `syncObjectiveBlocks`).
+  - "Percebi" agora fica em Preciso de ajuda › Estou mexendo na pele. "Apertei sem querer" saiu da tela: o aviso tem Desfazer (e a folha da atividade ainda permite apagar o início).
+- **Próximo passo:** retorno da usuária no iPhone real (arrastar no Safari, relógio). Depois: passkey/bloqueio, refeições da semana dentro do backup.
 - Antes de começar: `npm ci && npm test && npm run build && node e2e/smoke.mjs` (precisa de `npx vite preview --port 4173`).
 
 ## Lições da v1 (não repetir)
@@ -55,8 +61,8 @@ Outras decisões de construção:
 
 ## Testes
 
-- `npm test`: 21 testes unitários (inclui v2: "Apertei sem querer", compra criada uma vez, finanças sem dupla contagem).
-- `e2e/smoke.mjs`: 23 fluxos em tela de iPhone + layout de Mac (onboarding, Tomei, água, Comecei/Pausar/Voltei/Concluí, Apertei sem querer, captura, Percebi, desafios, Recomeçar, Agenda + compromisso com preparo, revisão noturna, mapa e alinhamento, finanças, estoque, sobrancelha → agenda, backup, persistência). Último resultado: sem erros.
+- `npm test`: 24 testes unitários (v2: apagar início, compra única, finanças; v3: ações de objetivo na agenda, Estou atrasada).
+- `e2e/smoke.mjs`: 21 fluxos da v3 (Desfazer no Comecei, Fazendo agora, Semana com arrastar no Mac, Estou atrasada, objetivos → agenda), antes 23 fluxos em tela de iPhone + layout de Mac (onboarding, Tomei, água, Comecei/Pausar/Voltei/Concluí, Apertei sem querer, captura, Percebi, desafios, Recomeçar, Agenda + compromisso com preparo, revisão noturna, mapa e alinhamento, finanças, estoque, sobrancelha → agenda, backup, persistência). Último resultado: sem erros.
 - Limitação: o WebKit do Playwright não pode ser baixado neste ambiente; o teste visual usa Chrome. Safari real só no iPhone dela.
 
 ## Problemas abertos

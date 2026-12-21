@@ -5,7 +5,10 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { alignment, ALIGNMENT_LABEL, ALIGNMENT_OPTIONS } from '../../core/objectives';
 import { newId } from '../../core/ids';
-import { HORIZON_LABEL, type Horizon, type Objective } from '../../core/types';
+import { FREQ_LABEL, HORIZON_LABEL, type ActionFreq, type DayPlan, type Horizon, type Objective, type ObjectiveAction } from '../../core/types';
+import { actionProgress } from '../../core/objplan';
+import { daysBetween } from '../../core/dates';
+import type { Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { PageHead } from '../components/PageHead';
@@ -22,7 +25,7 @@ const colorOf = (area?: string) => (area && AREA_COLOR[area]) || '#7d8b84';
 const HORIZONS: Horizon[] = ['1a', '6m', '3m', '1m', '1s'];
 const RING: Record<Horizon, number> = { '1a': 62, '6m': 98, '3m': 132, '1m': 164, '1s': 194 };
 
-export function ObjetivosPage({ today }: { today: string }) {
+export function ObjetivosPage({ today, onBack }: { today: string; onBack?: () => void }) {
   const all = useLiveQuery(() => db.objectives.toArray(), [], []);
   const [view, setView] = usePersistent<'mapa' | 'lista'>('objView', 'mapa');
   const [h, setH] = usePersistent<Horizon | 'todos'>('objH', 'todos');
@@ -34,7 +37,7 @@ export function ObjetivosPage({ today }: { today: string }) {
 
   return (
     <div>
-      <PageHead title="Mapa de objetivos" sub="De 1 ano até esta semana" right={<button className="btn primary small" onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>} />
+      <PageHead onBack={onBack} title="Visão por prazo" sub="De 1 ano até esta semana" right={<button className="btn primary small" onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>} />
       <div className="seg" style={{ marginBottom: 14 }}>
         <button className={view === 'mapa' ? 'on' : ''} onClick={() => setView('mapa')}>Mapa</button>
         <button className={view === 'lista' ? 'on' : ''} onClick={() => setView('lista')}>Lista</button>
@@ -313,5 +316,191 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
         <button className="btn ghost" onClick={() => onDone()}>Cancelar</button>
       </div>
     </div>
+  );
+}
+
+/* ================= Aba Objetivos: um objetivo no centro, ligado ao que fazer ================= */
+
+const FREQS: ActionFreq[] = ['dia', 'semana', 'mes'];
+const FREQ_STYLE: Record<ActionFreq, { ink: string; soft: string; dot: string }> = {
+  dia: { ink: '#8a4e25', soft: '#f3e9de', dot: '#c77d4a' },
+  semana: { ink: '#2f4f7a', soft: '#e3eaf4', dot: '#4a6fa5' },
+  mes: { ink: '#5b4a86', soft: '#ece8f5', dot: '#7a68a8' },
+};
+const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+function whenText(a: ObjectiveAction) {
+  if (a.freq === 'dia') return `${a.weekdays?.length && a.weekdays.length < 7 ? a.weekdays.map((d) => WEEK[d].toLowerCase()).join(', ') : 'todo dia'}, ${a.time}`;
+  if (a.freq === 'semana') return `${(a.weekdays?.length ? a.weekdays : [6]).map((d) => WEEK[d].toLowerCase()).join(', ')}, ${a.time}`;
+  return `dia ${a.monthDay ?? 1}, ${a.time}`;
+}
+
+export function ObjetivosTab({ today }: { settings: Settings; today: string }) {
+  const all = useLiveQuery(() => db.objectives.toArray(), [], []);
+  const plans = useLiveQuery(() => db.plans.where('date').between(addDaysLocal(today, -40), addDaysLocal(today, 40), true, true).toArray(), [today], []);
+  const [selId, setSelId] = usePersistent<string | null>('objSel', null);
+  const [overview, setOverview] = useState(false);
+  const [detail, setDetail] = useState(false);
+  const [editing, setEditing] = useState<Partial<Objective> | null>(null);
+  const [action, setAction] = useState<Partial<ObjectiveAction> | null>(null);
+  const visible = all.filter((o) => o.state !== 'done');
+  const sel = visible.find((o) => o.id === selId) ?? visible[0];
+
+  if (overview) return <ObjetivosPage today={today} onBack={() => setOverview(false)} />;
+
+  const actions = sel?.actions ?? [];
+  const weekly = actions.filter((a) => a.freq !== 'mes').map((a) => actionProgress(a, plans as DayPlan[], today));
+  const wExp = weekly.reduce((n, p) => n + p.expected, 0);
+  const wDone = weekly.reduce((n, p) => n + p.done, 0);
+  const sub = sel
+    ? `${HORIZON_LABEL[sel.horizon]}${sel.deadline ? ` · faltam ${Math.max(0, daysBetween(today, sel.deadline))} dias` : ''}${wExp ? ` · ${wDone} de ${wExp} na semana` : ''}`
+    : '';
+
+  return (
+    <div>
+      <div className="top">
+        <div><h1>Meus objetivos</h1><div className="sub">O que fazer para chegar lá</div></div>
+        <button className="btn primary small" style={{ marginTop: 6 }} onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>
+      </div>
+
+      {!sel ? (
+        <div className="card" style={{ textAlign: 'center', padding: 24 }}>
+          <div className="ttl" style={{ fontSize: 18 }}>Coloque um objetivo no centro</div>
+          <p className="meta" style={{ margin: '8px 0 16px' }}>Por exemplo: “Me alimentar bem” em 1 mês. Depois diga o que fazer todo dia, toda semana e todo mês. Cada ação entra sozinha na sua agenda.</p>
+          <button className="btn primary" onClick={() => setEditing({ horizon: '1m' })}>Criar meu primeiro objetivo</button>
+        </div>
+      ) : (
+        <div className="cols">
+          <div>
+            {visible.length > 1 && (
+              <div className="objchips">
+                {visible.map((o) => (
+                  <button key={o.id} className={o.id === sel.id ? 'on' : ''} onClick={() => setSelId(o.id)}>{o.title}</button>
+                ))}
+              </div>
+            )}
+            <div className="omap" role="group" aria-label={`Mapa do objetivo ${sel.title}`}>
+              <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-152deg)' }} />
+              <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-28deg)' }} />
+              <div className="ln" style={{ left: '50%', top: '50%', width: 86, transform: 'rotate(90deg)' }} />
+              <button className="center" onClick={() => setDetail(true)}>
+                <b>{sel.title}</b>
+                <span>{sub}</span>
+              </button>
+              {FREQS.map((fq) => {
+                const pos = fq === 'dia' ? { left: 10, top: 18 } : fq === 'semana' ? { right: 10, top: 18 } : { left: 'calc(50% - 56px)', bottom: 14 };
+                const n = actions.filter((a) => a.freq === fq).length;
+                return (
+                  <button key={fq} className="pillnode" style={{ ...pos, background: FREQ_STYLE[fq].soft, color: FREQ_STYLE[fq].ink }} onClick={() => setAction({ freq: fq })}>
+                    {FREQ_LABEL[fq]}{n ? ` · ${n}` : ' +'}
+                  </button>
+                );
+              })}
+            </div>
+            {sel.motivation && <p className="meta" style={{ fontStyle: 'italic', margin: '-4px 4px 12px' }}>“{sel.motivation}”</p>}
+          </div>
+          <div>
+            {FREQS.map((fq) => {
+              const list = actions.filter((a) => a.freq === fq);
+              if (!list.length) return null;
+              return (
+                <div key={fq}>
+                  <span className="grouplabel" style={{ color: FREQ_STYLE[fq].ink }}>{FREQ_LABEL[fq]}</span>
+                  {list.map((a) => {
+                    const p = actionProgress(a, plans as DayPlan[], today);
+                    return (
+                      <button key={a.id} className="act" onClick={() => setAction(a)}>
+                        <i style={{ background: FREQ_STYLE[fq].dot }} />
+                        <div>
+                          <b>{a.text}</b>
+                          <span>Na agenda · {whenText(a)}</span>
+                        </div>
+                        <span className="cnt">{p.done} de {p.expected}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {!actions.length && <p className="meta" style={{ margin: '4px 4px 12px' }}>O que você precisa fazer para isso acontecer? Toque em “Todo dia”, “Toda semana” ou “Todo mês”.</p>}
+            <button className="dashed" style={{ marginTop: 8 }} onClick={() => setAction({ freq: 'dia' })}>+ O que mais preciso fazer?</button>
+            <div className="linkrow" style={{ marginTop: 12 }}>
+              <button className="link" onClick={() => setDetail(true)}>Detalhes e progresso</button>
+              <button className="link" onClick={() => setOverview(true)}>Visão por prazo</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sel && detail && !editing && (
+        <ObjectiveSheet o={sel} all={all} today={today} onClose={() => setDetail(false)} onEdit={() => setEditing(sel)} onChild={() => setEditing({ parentId: sel.id, area: sel.area, horizon: nextHorizon(sel.horizon) })} />
+      )}
+      {editing && (
+        <Sheet onClose={() => setEditing(null)} title={editing.id ? 'Editar objetivo' : 'Novo objetivo'}>
+          <ObjectiveForm o={editing} all={all} onDone={(id) => { setEditing(null); setDetail(false); if (id) setSelId(id); }} />
+        </Sheet>
+      )}
+      {sel && action && <ActionSheet o={sel} a={action} today={today} onClose={() => setAction(null)} />}
+    </div>
+  );
+}
+
+function addDaysLocal(date: string, n: number) {
+  const d = new Date(date + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Uma ação do objetivo: o que, com que frequência e quando. Salvar já coloca na agenda. */
+function ActionSheet({ o, a, today, onClose }: { o: Objective; a: Partial<ObjectiveAction>; today: string; onClose: () => void }) {
+  const ui = useUI();
+  const [f, setF] = useState<Partial<ObjectiveAction>>({ time: a.freq === 'mes' ? '20:00' : a.freq === 'semana' ? '10:00' : '12:00', duration: 15, monthDay: 1, ...a });
+  const set = (patch: Partial<ObjectiveAction>) => setF({ ...f, ...patch });
+  const days = f.weekdays ?? (f.freq === 'semana' ? [6] : []);
+  const toggleDay = (d: number) => set({ weekdays: days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort() });
+  const save = (actions: ObjectiveAction[], msg: string) =>
+    ui.run(async () => {
+      const before = structuredClone(o);
+      await A.saveObjective({ ...o, actions });
+      await A.syncObjectiveBlocks(o.id, today);
+      onClose();
+      return async () => {
+        await db.objectives.put(before);
+        await A.syncObjectiveBlocks(o.id, today);
+      };
+    }, msg);
+  const ok = !!f.text?.trim() && !!f.freq && !!f.time && (f.freq !== 'semana' || days.length > 0);
+  return (
+    <Sheet onClose={onClose} title={a.id ? 'Editar ação' : 'O que preciso fazer?'}>
+      <div className="stack">
+        <input type="text" placeholder="Ex.: Escolher bem meu prato no almoço" value={f.text ?? ''} autoFocus={!a.id} onChange={(e) => set({ text: e.target.value })} />
+        <div className="seg">
+          {FREQS.map((fq) => <button key={fq} className={f.freq === fq ? 'on' : ''} onClick={() => set({ freq: fq, weekdays: fq === 'semana' ? [6] : undefined })}>{FREQ_LABEL[fq]}</button>)}
+        </div>
+        {f.freq !== 'mes' ? (
+          <>
+            <span className="label">{f.freq === 'semana' ? 'Em que dia?' : 'Em quais dias? (nenhum marcado = todos)'}</span>
+            <div className="chips">
+              {WEEK.map((w, d) => <button key={d} className={`chip${days.includes(d) ? ' on' : ''}`} onClick={() => toggleDay(d)}>{w}</button>)}
+            </div>
+          </>
+        ) : (
+          <label className="field"><span>Dia do mês</span><input type="number" min={1} max={28} value={f.monthDay ?? 1} onChange={(e) => set({ monthDay: Math.min(28, Math.max(1, Number(e.target.value) || 1)) })} /></label>
+        )}
+        <div className="grid2">
+          <label className="field"><span>Horário</span><input type="time" value={f.time ?? ''} onChange={(e) => set({ time: e.target.value })} /></label>
+          <label className="field"><span>Duração</span>
+            <div className="stepper"><button aria-label="Menos 5 minutos" onClick={() => set({ duration: Math.max(5, (f.duration ?? 15) - 5) })}>−</button><span>{f.duration} min</span><button aria-label="Mais 5 minutos" onClick={() => set({ duration: (f.duration ?? 15) + 5 })}>+</button></div>
+          </label>
+        </div>
+        <p className="meta">Entra sozinha na sua agenda nos dias certos{o.deadline ? `, até ${o.deadline.split('-').reverse().join('/')}` : ''}. Você pode arrastar no dia, se precisar.</p>
+        <button className="btn primary big" disabled={!ok} onClick={() => {
+          const item: ObjectiveAction = { id: f.id ?? newId(), text: f.text!.trim(), freq: f.freq!, time: f.time!, duration: f.duration ?? 15, weekdays: f.freq === 'mes' ? undefined : days.length ? days : undefined, monthDay: f.freq === 'mes' ? f.monthDay : undefined, category: f.category };
+          const list = o.actions ?? [];
+          save(a.id ? list.map((x) => (x.id === a.id ? item : x)) : [...list, item], a.id ? 'Ação atualizada na agenda' : 'Ação colocada na agenda');
+        }}>Salvar e colocar na agenda</button>
+        {a.id && <button className="btn danger" onClick={() => save((o.actions ?? []).filter((x) => x.id !== a.id), 'Ação tirada da agenda')}>Apagar esta ação</button>}
+      </div>
+    </Sheet>
   );
 }

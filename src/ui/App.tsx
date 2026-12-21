@@ -1,19 +1,23 @@
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
-import { IconCal, IconGrid, IconSun, IconTimer } from './icons';
-import { UIProvider, useUI, type Tab } from './ui';
+import { IconCal, IconDots, IconMap, IconPlus, IconSun } from './icons';
+import { TABS, UIProvider, useUI, type Tab } from './ui';
 import { Onboarding } from './screens/Onboarding';
 import { Hoje } from './screens/Hoje';
-import { Agenda } from './screens/Agenda';
-import { Piloto } from './screens/Piloto';
+import { Semana } from './screens/Agenda';
+import { ObjetivosTab } from './screens/Objetivos';
+import { DoneSheet } from './screens/Piloto';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
 import { MinhaVida } from './screens/MinhaVida';
 import { Revisao } from './screens/Revisao';
-import { AjudaSheet, BlockSheet, CaptureSheet, PercebiSheet, PrioritySheet, WaterSheet } from './overlays';
+import { AjudaSheet, BlockSheet, CaptureSheet, LateSheet, PercebiSheet, PrioritySheet, WaterSheet } from './overlays';
 import type { Settings } from '../core/types';
 
 export function App() {
   const settings = useSettings();
-  const [tab, setTab] = usePersistent<Tab>('tab', 'hoje');
+  const [rawTab, setTab] = usePersistent<Tab>('tab', 'hoje');
+  const tab: Tab = TABS.includes(rawTab) ? rawTab : 'hoje';
   const [page, setPage] = usePersistent<string | null>('page', null);
   if (settings === null) return null; // carregando
   if (!settings || !settings.onboarded) return <Onboarding />;
@@ -33,19 +37,24 @@ function Shell({ settings }: { settings: Settings }) {
     <>
       <main className="app">
         {ui.tab === 'hoje' && <Hoje settings={settings} date={today} />}
-        {ui.tab === 'agenda' && <Agenda settings={settings} today={today} />}
-        {ui.tab === 'piloto' && <Piloto settings={settings} date={today} />}
-        {ui.tab === 'vida' && <MinhaVida settings={settings} today={today} />}
+        {ui.tab === 'semana' && <Semana settings={settings} today={today} />}
+        {ui.tab === 'objetivos' && <ObjetivosTab settings={settings} today={today} />}
+        {ui.tab === 'mais' && <MinhaVida settings={settings} today={today} />}
       </main>
+      {!o && (
+        <button className="fab" aria-label="Guardar pensamento ou registro" onClick={() => ui.open({ type: 'capture' })}>
+          <IconPlus />
+        </button>
+      )}
       <nav className="tabbar">
         <div className="brand">MINHA VIDA</div>
         {([
           ['hoje', 'Hoje', <IconSun key="i" />],
-          ['agenda', 'Agenda', <IconCal key="i" />],
-          ['piloto', 'Piloto', <IconTimer key="i" />],
-          ['vida', 'Minha Vida', <IconGrid key="i" />],
+          ['semana', 'Semana', <IconCal key="i" />],
+          ['objetivos', 'Objetivos', <IconMap key="i" />],
+          ['mais', 'Mais', <IconDots key="i" />],
         ] as [Tab, string, React.ReactNode][]).map(([k, label, icon]) => (
-          <button key={k} className={ui.tab === k ? 'on' : ''} onClick={() => { if (k === 'vida' && ui.tab === 'vida') ui.goPage(null); ui.setTab(k); }}>
+          <button key={k} className={ui.tab === k ? 'on' : ''} onClick={() => { if (k === 'mais') ui.goPage(null); if (k === 'semana') ui.openDay(null); ui.setTab(k); }}>
             {icon}
             {label}
           </button>
@@ -53,6 +62,8 @@ function Shell({ settings }: { settings: Settings }) {
       </nav>
       {o?.type === 'capture' && <CaptureSheet kind={o.kind} context={o.context} dump={o.dump} />}
       {o?.type === 'percebi' && <PercebiSheet settings={settings} />}
+      {o?.type === 'late' && <LateSheet date={o.date} />}
+      {o?.type === 'done' && <DoneOverlay date={o.date} blockId={o.blockId} />}
       {o?.type === 'ajuda' && <AjudaSheet settings={settings} date={today} initial={o.mode} />}
       {o?.type === 'revisao' && <Revisao date={o.date} settings={settings} />}
       {o?.type === 'block' && <BlockSheet date={o.date} blockId={o.blockId} settings={settings} />}
@@ -60,4 +71,12 @@ function Shell({ settings }: { settings: Settings }) {
       {o?.type === 'water' && <WaterSheet settings={settings} />}
     </>
   );
+}
+
+function DoneOverlay({ date, blockId }: { date: string; blockId: string }) {
+  const ui = useUI();
+  const plan = useLiveQuery(() => db.plans.get(date), [date]);
+  const b = plan?.blocks.find((x) => x.id === blockId);
+  if (!b) return null;
+  return <DoneSheet date={date} block={b} onClose={ui.close} />;
 }

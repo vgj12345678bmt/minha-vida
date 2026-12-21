@@ -6,6 +6,7 @@ import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type Re
 import { defaultTemplates, sortBlocks } from '../core/templates';
 import type { AppEvent, Appt, DayPlan, EventType, Item, ItemKind, Medication, Objective, PlanBlock, Priority, Settings } from '../core/types';
 import { tsOf } from '../core/dates';
+import { actionOccursOn, objectiveLiveOn } from '../core/objplan';
 import { db } from './db';
 
 export type Undo = () => Promise<void>;
@@ -75,8 +76,65 @@ export async function ensurePlan(date: string): Promise<DayPlan> {
   }
   const appts = await db.appts.where('date').equals(date).toArray();
   for (const a of appts) insertApptBlocks(plan, a, s.dayStartHour);
+  const objectives = await db.objectives.toArray();
+  for (const o of objectives) insertObjectiveBlocks(plan, o, s.dayStartHour);
   await db.plans.put(plan);
   return plan;
+}
+
+/** Ações de um objetivo que caem neste dia viram atividades (uma vez só). */
+function insertObjectiveBlocks(p: DayPlan, o: Objective, dayStartHour: number) {
+  if (!objectiveLiveOn(o, p.date)) return;
+  const add: PlanBlock[] = [];
+  for (const a of o.actions ?? []) {
+    if (!actionOccursOn(a, p.date) || p.blocks.some((b) => b.actionId === a.id)) continue;
+    add.push({ id: newId(), title: a.text, start: a.time, duration: a.duration, category: a.category ?? 'outro', kind: 'flexible', status: 'planned', objectiveId: o.id, actionId: a.id, timed: a.duration >= 15 });
+  }
+  if (add.length) p.blocks = sortBlocks([...p.blocks, ...add], dayStartHour);
+}
+
+/** Depois de editar um objetivo: atualiza os dias já montados, de hoje em diante (só o que ainda não começou). */
+export async function syncObjectiveBlocks(objectiveId: string, from: string) {
+  const s = await settingsOrThrow();
+  const o = await db.objectives.get(objectiveId);
+  const plans = await db.plans.where('date').aboveOrEqual(from).toArray();
+  for (const plan of plans) {
+    const before = plan.blocks.length;
+    const keep = plan.blocks.filter((b) => b.objectiveId !== objectiveId || b.status !== 'planned');
+    const changed = keep.length !== before;
+    plan.blocks = keep;
+    if (o) insertObjectiveBlocks(plan, o, s.dayStartHour);
+    if (changed || plan.blocks.length !== keep.length) await db.plans.put(plan);
+  }
+}
+
+/** Estou atrasada: empurra o que ainda não começou, sem mexer em compromissos nem no sono. O que passar da hora de dormir fica para outro dia. */
+export async function runLate(date: string, minutes: number, now = Date.now()): Promise<{ undo: Undo; moved: number; dropped: number }> {
+  const s = await settingsOrThrow();
+  let moved = 0;
+  let dropped = 0;
+  const undo = await mutatePlan(date, (p) => {
+    const nm = nowDayMin(now, date, s.dayStartHour);
+    const sleep = p.blocks.find((b) => b.category === 'sono');
+    const limit = sleep ? dayMin(sleep.start, s.dayStartHour) : 24 * 60 + s.dayStartHour * 60;
+    for (const b of p.blocks) {
+      if (b.status !== 'planned' || b.apptId || b.category === 'sono') continue;
+      const st = dayMin(b.start, s.dayStartHour);
+      if (st + b.duration <= nm) continue; // já passou: fica como está
+      const ns = Math.max(st, nm) + minutes;
+      if (ns + b.duration > limit) {
+        b.status = 'skipped';
+        b.skipReason = 'outro dia';
+        dropped++;
+      } else {
+        b.start = fromMin(ns);
+        moved++;
+      }
+    }
+    p.blocks = sortBlocks(p.blocks, s.dayStartHour);
+    p.adjusted = true;
+  });
+  return { undo, moved, dropped };
 }
 
 /** Coloca um compromisso no plano do dia (e o tempo de se arrumar antes, se houver). */

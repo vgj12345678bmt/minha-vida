@@ -59,7 +59,7 @@ export function PercebiSheet({ settings }: { settings: Settings }) {
   };
   return (
     <Sheet onClose={back}>
-      <h3>Você percebeu. Isso já é o mais importante.</h3>
+      <h3>Mexendo na pele? Você percebeu, e isso já é o mais importante.</h3>
       <div className="soft" style={{ fontSize: 17, padding: 16 }}>{alts[i]}</div>
       {alts.length > 1 && <button className="link" onClick={() => setI((i + 1) % alts.length)}>Outra alternativa</button>}
       <div className="label" style={{ margin: '16px 0 8px' }}>Onde estava? (opcional)</div>
@@ -70,7 +70,7 @@ export function PercebiSheet({ settings }: { settings: Settings }) {
         <button className={`chip${hard ? ' on' : ''}`} onClick={() => setHard(!hard)}>Ainda está difícil</button>
       </div>
       <button className="btn primary big" style={{ marginTop: 18 }} onClick={back}>Voltar ao que eu fazia</button>
-      <p className="sub" style={{ marginTop: 10 }}>Sem contadores e sem notas. As alternativas podem ser editadas em Minha Vida › Ajustes. Este apoio não substitui acompanhamento profissional.</p>
+      <p className="sub" style={{ marginTop: 10 }}>Sem contadores e sem notas. As alternativas podem ser editadas em Mais › Ajustes. Este apoio não substitui acompanhamento profissional.</p>
     </Sheet>
   );
 }
@@ -196,7 +196,7 @@ export function BlockSheet({ date, blockId, settings }: { date: string; blockId:
         {changed && <button className="btn primary" onClick={save}>Salvar só neste dia</button>}
         {b.status === 'planned' && (
           <div className="grid2">
-            <button className="btn primary" onClick={() => ui.run(async () => { const u = await A.startBlock(date, b.id); ui.close(); ui.setTab('piloto'); return u; }, `Começou: ${b.title}`)}>Comecei</button>
+            <button className="btn primary" onClick={() => ui.run(async () => { const u = await A.startBlock(date, b.id); ui.close(); ui.setTab('hoje'); return u; }, `Começou: ${b.title}`)}>Comecei</button>
             <button className="btn" onClick={() => ui.run(async () => { const u = await A.finishBlock(date, b.id); ui.close(); return u; }, 'Marcado como feito (sem medir tempo)')}>Já fiz</button>
             <button className="btn" style={{ gridColumn: 'span 2' }} onClick={() => ui.run(async () => { const u = await A.skipBlock(date, b.id); ui.close(); return u; }, 'Fica para outro dia')}>Deixar para outro dia</button>
           </div>
@@ -259,7 +259,7 @@ export function AjudaSheet({ settings, date, initial }: { settings: Settings; da
             <p>Não precisa fazer tudo. Só o primeiro passo:</p>
             <div className="soft" style={{ fontSize: 18, padding: 16 }}>{target.firstStep ?? `Abrir ou preparar o necessário para: ${target.title}`}</div>
             <p className="sub">Comece por 2 minutos. Depois você decide se continua.</p>
-            <button className="btn primary big" onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('piloto'); return u; }, 'Só 2 minutos. Depois você decide.')}>Começar só 2 minutos</button>
+            <button className="btn primary big" onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('hoje'); return u; }, 'Só 2 minutos. Depois você decide.')}>Começar só 2 minutos</button>
             <button className="btn" style={{ width: '100%', marginTop: 10 }} onClick={() => ui.open({ type: 'capture', dump: true })}>Antes, tirar o que está na cabeça</button>
           </>
         ) : (
@@ -302,7 +302,7 @@ export function AjudaSheet({ settings, date, initial }: { settings: Settings; da
             <div className="card">
               <b>{target.title}</b>
               <div className="sub">{target.firstStep}</div>
-              <button className="btn primary" style={{ marginTop: 10 }} onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('piloto'); return u; }, 'Retomando')}>Comecei</button>
+              <button className="btn primary" style={{ marginTop: 10 }} onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('hoje'); return u; }, 'Retomando')}>Comecei</button>
             </div>
           )}
           {!paused.length && !partial.length && !target && <p className="sub">Nada pausado. Você está em dia com o que estava fazendo.</p>}
@@ -327,6 +327,7 @@ export function AjudaSheet({ settings, date, initial }: { settings: Settings; da
           {essential ? 'Sair do modo essencial' : 'Modo essencial'}
         </button>
         <button className="btn" onClick={() => setMode('recomecar')}>Recomeçar meu dia</button>
+        <button className="btn" onClick={() => ui.open({ type: 'percebi' })}>Estou mexendo na pele</button>
       </div>
     </Sheet>
   );
@@ -341,7 +342,7 @@ function RetomarCard({ b, date, events }: { b: PlanBlock; date: string; events: 
       <b>{b.title}</b>
       <div className="sub">{b.status === 'partial' ? 'Ficou uma parte por fazer.' : `Tempo já feito: ${formatMinutes(computeTimer(events, b.id, Date.now()).activeMs / 60000)}`}</div>
       {where && <div style={{ marginTop: 6 }}>Onde parou: <b>{where}</b></div>}
-      {b.status === 'paused' && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => ui.run(async () => { const u = await A.resumeBlock(date, b.id); ui.close(); ui.setTab('piloto'); return u; }, 'Voltou')}>Voltei</button>}
+      {b.status === 'paused' && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => ui.run(async () => { const u = await A.resumeBlock(date, b.id); ui.close(); ui.setTab('hoje'); return u; }, 'Voltou')}>Voltei</button>}
     </div>
   );
 }
@@ -379,7 +380,7 @@ function ArrumarSheet({ settings, date }: { settings: Settings; date: string }) 
         const b = p!.blocks.filter((x) => x.title === 'Me arrumar' && x.status === 'planned').pop()!;
         const u = await A.startBlock(date, b.id);
         ui.close();
-        ui.setTab('piloto');
+        ui.setTab('hoje');
         return u;
       }, 'Cronometrando: Me arrumar')}>Começar a me arrumar agora</button>
     </Sheet>
@@ -418,3 +419,25 @@ function RecomecarSheet({ date }: { date: string }) {
 
 export const KIND_OPTIONS: ItemKind[] = ['pendencia', 'tarefa', 'compra', 'ideia', 'nota', 'duvida'];
 export { ITEM_KIND_LABEL };
+
+/** Estou atrasada: empurra o resto do dia de uma vez, sem mexer em compromissos. */
+export function LateSheet({ date }: { date: string }) {
+  const ui = useUI();
+  const go = (min: number) =>
+    ui.run(async () => {
+      const r = await A.runLate(date, min);
+      ui.close();
+      ui.toast(r.dropped ? `Dia empurrado ${min} min. ${r.dropped} ${r.dropped === 1 ? 'atividade ficou' : 'atividades ficaram'} para outro dia.` : `Dia empurrado ${min} min.`, r.undo);
+    });
+  return (
+    <Sheet onClose={ui.close} title="Estou atrasada">
+      <p className="sub" style={{ marginBottom: 12 }}>Quanto? O resto do dia anda junto. Compromissos com cadeado e o sono ficam onde estão.</p>
+      <div className="grid2">
+        {[15, 30, 60, 120].map((m) => (
+          <button key={m} className="btn" onClick={() => go(m)}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>
+        ))}
+      </div>
+      <button className="btn ghost" style={{ width: '100%', marginTop: 12 }} onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Prefiro recomeçar o dia do zero</button>
+    </Sheet>
+  );
+}

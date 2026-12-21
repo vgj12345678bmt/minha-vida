@@ -135,7 +135,7 @@ export function TreinoRun({ date, blockId, fichaId }: { date: string; blockId?: 
         <PageHead title="Treino" back="saude" />
         <div className="stack">
           {fichas.map((f) => <button key={f.id} className="card tap" onClick={() => setFid(f.id)}><div className="ttl">{f.name}</div><div className="meta">{f.exercises.length} exercícios</div></button>)}
-          {!fichas.length && <div className="empty">Nenhuma ficha cadastrada. Cadastre em Minha Vida › Saúde e treino.</div>}
+          {!fichas.length && <div className="empty">Nenhuma ficha cadastrada. Cadastre em Mais › Saúde e treino.</div>}
         </div>
       </div>
     );

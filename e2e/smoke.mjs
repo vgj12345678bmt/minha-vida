@@ -8,7 +8,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '-', e.message.split('\n')[0]); errors.push(name); } };
+const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '-', e.message.split('\n')[0]); errors.push(name); await page.screenshot({ path: `${shots}/fail-${errors.length}.png` }).catch(() => {}); } };
 // fixa o relógio às 08:05 de uma segunda-feira
 await page.clock.install({ time: new Date('2026-12-21T08:05:00-04:00') });
 await page.goto(URL);
@@ -31,9 +31,16 @@ await step('água: primeira vez pergunta o volume', async () => {
   await page.getByRole('button', { name: 'Salvar e registrar' }).click();
   await page.getByText(/\+500 ml/).first().waitFor();
 });
-await step('Comecei abre o Piloto', async () => {
+await page.screenshot({ path: `${shots}/1-hoje.png` });
+await step('Comecei por engano: Desfazer no aviso', async () => {
   await page.getByRole('button', { name: 'Comecei' }).first().click();
-  await page.getByText('Concentração').waitFor();
+  await page.getByText('Fazendo agora').first().waitFor();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await page.getByRole('button', { name: 'Comecei' }).first().waitFor();
+});
+await step('Comecei vira Fazendo agora', async () => {
+  await page.getByRole('button', { name: 'Comecei' }).first().click();
+  await page.getByText('Fazendo agora').first().waitFor();
 });
 await page.clock.runFor(5 * 60 * 1000);
 await step('Pausar e Voltei', async () => {
@@ -42,64 +49,64 @@ await step('Pausar e Voltei', async () => {
   await page.getByPlaceholder('Ex.: questão 14').fill('meio do banho');
   await page.getByRole('button', { name: 'Ok' }).click();
   await page.getByRole('button', { name: 'Voltei' }).click();
-  await page.getByText('Em andamento', { exact: false }).first().waitFor();
+  await page.getByText('Fazendo agora').first().waitFor();
 });
 await page.screenshot({ path: `${shots}/2-piloto.png` });
-await step('Apertei sem querer apaga o início', async () => {
-  await page.getByRole('button', { name: 'Apertei sem querer' }).click();
-  await page.getByText('Início apagado').waitFor();
-  await page.getByRole('button', { name: 'Hoje' }).click();
-  await page.getByRole('button', { name: 'Comecei' }).first().waitFor();
-});
-await step('Comecei de novo e Concluí', async () => {
-  await page.getByRole('button', { name: 'Comecei' }).first().click();
+await step('Concluí', async () => {
   await page.getByRole('button', { name: 'Concluí' }).first().click();
   await page.getByRole('button', { name: 'Fiz tudo' }).click();
 });
 await step('captura rápida', async () => {
-  await page.getByRole('button', { name: 'Hoje' }).click();
-  await page.getByRole('button', { name: /Capturar por voz ou texto/ }).first().click();
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
+  await page.getByRole('button', { name: 'Guardar pensamento ou registro' }).click();
   await page.locator('textarea').fill('Comprar lentes de contato');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.getByText('Guardado na caixa de entrada').waitFor();
 });
-await step('Percebi', async () => {
-  await page.getByRole('button', { name: /Percebi/ }).click();
+await step('Preciso de ajuda › pele', async () => {
+  await page.getByRole('button', { name: 'Preciso de ajuda' }).first().click();
+  await page.getByRole('button', { name: 'Estou mexendo na pele' }).click();
   await page.getByRole('button', { name: 'Estudo' }).click();
   await page.getByRole('button', { name: 'Voltar ao que eu fazia' }).click();
 });
 await step('desafios do dia aparecem e trocam', async () => {
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
   await page.getByText('Desafios do dia').waitFor();
-  await page.getByRole('button', { name: 'Trocar' }).first().click();
+  await page.getByRole('button', { name: 'Trocar', exact: true }).first().click();
   await page.getByText('Desafio trocado').waitFor();
 });
 await page.screenshot({ path: `${shots}/1b-hoje-full.png`, fullPage: true });
 await step('Recomeçar meu dia às 16h', async () => {
   await page.clock.setFixedTime(new Date('2026-12-21T16:00:00-04:00'));
   await page.reload();
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.getByRole('button', { name: 'Preciso de ajuda' }).first().click();
   await page.getByRole('button', { name: 'Recomeçar meu dia' }).click();
   await page.getByRole('button', { name: 'Usar esta versão' }).click();
   await page.getByText('Dia reorganizado').waitFor();
 });
 await page.screenshot({ path: `${shots}/3-recomecar.png` });
-await step('Agenda dia/semana/mês + compromisso com preparo', async () => {
-  await page.getByRole('button', { name: 'Agenda' }).click();
-  await page.getByText('real ', { exact: false }).first().waitFor();
-  await page.screenshot({ path: `${shots}/6-agenda.png`, fullPage: true });
+await step('Semana: linha do dia, Estou atrasada, compromisso com cadeado', async () => {
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await page.locator('.dayline .blk').first().waitFor();
+  await page.screenshot({ path: `${shots}/6-semana.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Estou atrasada' }).click();
+  await page.getByRole('button', { name: '15 min' }).click();
+  await page.getByText(/Dia empurrado 15 min/).waitFor();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
   await page.getByRole('button', { name: '+ Adicionar neste dia' }).click();
   await page.getByPlaceholder(/O quê/).fill('Consulta dermatologista');
   await page.getByText('Compromisso com hora marcada').click();
-  await page.getByRole('button', { name: '+' }).last().click();
+  await page.locator('.stepper button').last().click();
   await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
   await page.getByText('Arrumar-se e sair · Consulta dermatologista').waitFor();
-  await page.getByRole('button', { name: 'Semana' }).click();
-  await page.getByRole('button', { name: 'Mês' }).click();
-  await page.getByRole('button', { name: 'Dia', exact: true }).click();
+  await page.getByRole('button', { name: /^\d\d:\d\d Consulta dermatologista, horário fixo$/ }).waitFor();
+  await page.getByRole('button', { name: 'Ver mês' }).click();
+  await page.getByRole('button', { name: 'Ver semana' }).click();
 });
 await step('Revisão noturna', async () => {
   await page.clock.setFixedTime(new Date('2026-12-21T21:40:00-04:00'));
-  await page.getByRole('button', { name: 'Hoje' }).click();
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.reload();
   await page.getByText('Seu amanhã já está montado').click();
   await page.getByText('Agenda de amanhã').waitFor();
@@ -107,16 +114,28 @@ await step('Revisão noturna', async () => {
   await page.getByRole('button', { name: 'Está bom' }).click();
   await page.getByText('Amanhã está pronto').waitFor();
 });
-await step('Minha Vida e mapa de objetivos', async () => {
-  await page.getByRole('button', { name: 'Minha Vida' }).click();
-  await page.screenshot({ path: `${shots}/7-minhavida.png`, fullPage: true });
-  await page.getByText('Mapa de objetivos').first().click();
-  await page.getByRole('button', { name: '+ Novo' }).click();
-  await page.getByPlaceholder(/Objetivo\. Ex/).fill('Preparar para o R1');
-  await page.getByRole('button', { name: '1 ano' }).click();
-  await page.getByRole('button', { name: 'Estudos', exact: true }).click();
+await step('Objetivos: centro + todo dia / toda semana → agenda', async () => {
+  await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('button', { name: 'Criar meu primeiro objetivo' }).click();
+  await page.getByPlaceholder(/Objetivo\. Ex/).fill('Me alimentar bem');
+  await page.getByRole('button', { name: '1 mês' }).click();
   await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).click();
-  await page.getByRole('button', { name: '+ Meta menor ligada' }).click();
+  await page.getByRole('button', { name: 'Todo dia +' }).click();
+  await page.getByPlaceholder(/Escolher bem/).fill('Escolher bem meu prato no almoço');
+  await page.getByRole('button', { name: 'Salvar e colocar na agenda' }).click();
+  await page.getByText('Ação colocada na agenda').waitFor();
+  await page.getByRole('button', { name: 'Toda semana +' }).click();
+  await page.getByPlaceholder(/Escolher bem/).fill('Comprar comida ou encomendar marmitas');
+  await page.getByRole('button', { name: 'Salvar e colocar na agenda' }).click();
+  await page.getByText('Ação colocada na agenda').waitFor();
+  await page.screenshot({ path: `${shots}/5b-mapa.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await page.getByText('Escolher bem meu prato no almoço').first().waitFor();
+  await page.getByText('Esta semana pelos seus objetivos').waitFor();
+});
+await step('Objetivo com números: verificador de alinhamento', async () => {
+  await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('button', { name: '+ Novo' }).click();
   await page.getByPlaceholder(/Objetivo\. Ex/).fill('Curso de ATB');
   await page.getByRole('button', { name: '1 semana' }).click();
   await page.getByRole('button', { name: /Mais detalhes/ }).click();
@@ -127,14 +146,15 @@ await step('Minha Vida e mapa de objetivos', async () => {
   await page.getByLabel('Minutos por unidade').fill('30');
   await page.getByLabel('Horas por semana reservadas').fill('7');
   await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).click();
+  await page.getByRole('button', { name: 'Detalhes e progresso' }).click();
   await page.getByText(/O plano não cabe/).waitFor();
-  await page.screenshot({ path: `${shots}/5-objetivo.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}/5-objetivo.png` });
   await page.getByRole('button', { name: 'Fechar' }).click();
-  await page.screenshot({ path: `${shots}/5b-mapa.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Mais', exact: true }).click();
+  await page.screenshot({ path: `${shots}/7-mais.png` });
 });
 await step('Finanças: conta, tipo de plantão, meta do mês, compra consciente', async () => {
-  await page.getByRole('button', { name: 'Voltar' }).click();
-  await page.getByText('Financeiro').click();
+  await page.getByText('Dinheiro').click();
   await page.getByRole('button', { name: '+ Conta' }).first().click();
   await page.getByPlaceholder(/Nome \(ex\.: Conta corrente\)/).fill('Conta corrente');
   await page.getByLabel('Saldo atual').fill('3000');
@@ -160,7 +180,7 @@ await step('Finanças: conta, tipo de plantão, meta do mês, compra consciente'
 });
 await step('Estoque: acabando cria compra uma vez', async () => {
   await page.getByRole('button', { name: 'Voltar' }).click();
-  await page.getByText('Medicações e estoque').click();
+  await page.getByText('Remédios e estoque').click();
   await page.getByRole('button', { name: 'Produtos' }).click();
   await page.getByRole('button', { name: '+ Produto' }).click();
   await page.getByPlaceholder(/Protetor solar/).fill('Hidratante');
@@ -182,7 +202,7 @@ await step('Autocuidado: ciclo da sobrancelha', async () => {
 });
 await step('backup exporta arquivo', async () => {
   await page.getByRole('button', { name: 'Voltar' }).click();
-  await page.getByText('Revisões e ajustes').click();
+  await page.getByRole('button', { name: /^Ajustes/ }).click();
   await page.getByRole('button', { name: 'Tempo real' }).waitFor();
   await page.screenshot({ path: `${shots}/10-tempo.png`, fullPage: true });
   await page.getByRole('button', { name: 'Dados e backup' }).click();
@@ -206,8 +226,18 @@ await step('layout de Mac', async () => {
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByText('Banho da manhã').first().waitFor();
   await p2.screenshot({ path: `${shots}/mac-hoje.png` });
-  await p2.getByRole('button', { name: 'Minha Vida' }).click();
-  await p2.screenshot({ path: `${shots}/mac-vida.png` });
+  await p2.getByRole('button', { name: 'Semana', exact: true }).click();
+  const blk = p2.locator('.dayline .blk:not(.done)').nth(3);
+  const box = await blk.boundingBox();
+  await p2.mouse.move(box.x + 60, box.y + 8);
+  await p2.mouse.down();
+  await p2.mouse.move(box.x + 60, box.y + 40, { steps: 4 });
+  await p2.mouse.move(box.x + 60, box.y + 74, { steps: 4 });
+  await p2.mouse.up();
+  await p2.getByText(/Movido para/).waitFor();
+  await p2.screenshot({ path: `${shots}/mac-semana.png` });
+  await p2.getByRole('button', { name: 'Mais', exact: true }).click();
+  await p2.screenshot({ path: `${shots}/mac-mais.png` });
   await mac.close();
 });
 console.log(errors.length ? `\nERROS: ${errors.join(' | ')}` : '\nSem erros.');

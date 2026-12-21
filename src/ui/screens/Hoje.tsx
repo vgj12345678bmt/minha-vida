@@ -1,23 +1,22 @@
 import { lowerFirst } from '../../core/text';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayMin, formatDuration, longDate, nowDayMin } from '../../core/dates';
+import { addDays, dayMin, longDate, nowDayMin, toMin } from '../../core/dates';
 import { currentFocus, dueDose, visibleBlocks, waterToday } from '../../core/plan';
-import { computeTimer } from '../../core/timer';
-import type { PlanBlock, Settings } from '../../core/types';
+import type { DayPlan, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
-import * as M from '../../db/modules';
 import { db } from '../../db/db';
-import { IconCheck, IconMic } from '../icons';
 import { useDayEvents, useNow } from '../hooks';
 import { useUI } from '../ui';
+import { CAT_COLOR } from '../colors';
+import { Fazendo } from './Piloto';
 
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
 export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const ui = useUI();
   const now = useNow(1000);
-  const [plan, setPlan] = useState<Awaited<ReturnType<typeof A.ensurePlan>>>();
+  const [plan, setPlan] = useState<DayPlan>();
   const live = useLiveQuery(() => db.plans.get(date), [date]);
   useEffect(() => {
     if (live) setPlan(live);
@@ -31,6 +30,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   if (!plan) return <div className="empty">Carregando…</div>;
 
   const f = currentFocus(plan, now, settings.dayStartHour);
+  if ((f.kind === 'active' || f.kind === 'paused') && f.block) return <Fazendo settings={settings} date={date} />;
+
   const dose = dueDose(meds, events, date, now, settings.dayStartHour);
   const water = waterToday(events, date);
   const defaultWater = settings.waterContainers.find((c) => c.id === settings.defaultWaterId) ?? settings.waterContainers[0];
@@ -40,110 +41,70 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const start = (b: PlanBlock) =>
     ui.run(async () => {
       if (b.kind === 'anchor' && b.category === 'autocuidado') await A.logWake();
-      const u = await A.startBlock(date, b.id);
-      ui.setTab('piloto');
-      return u;
+      return A.startBlock(date, b.id);
     }, `Começou: ${b.title}`);
 
   const hour = new Date(now).getHours();
   const greet = hour < 12 && hour >= 4 ? 'Bom dia' : hour < 18 && hour >= 12 ? 'Boa tarde' : 'Boa noite';
-  const allBlocks = visibleBlocks(plan);
-  const essentialAll = allBlocks.filter((b) => b.essential && b.category !== 'sono' && b.status !== 'skipped');
+  const waterGoal = settings.waterGoalMl ?? 2000;
+  const litros = (ml: number) => (ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
   const main = (
     <>
       <button className={`priority${plan.priority ? '' : ' empty-p'}`} onClick={() => ui.open({ type: 'priority', date })}>
-        <span className="label">Prioridade do dia</span>
+        <span className="label">Prioridade de hoje</span>
         <div className="ttl">{plan.priority?.text ?? 'Escolher uma prioridade'}</div>
       </button>
 
-      <FocusCard date={date} settings={settings} focus={f} now={now} events={events} onStart={start} />
+      <ClockRow plan={plan} now={now} settings={settings} focus={f} />
 
-      {f.next && f.kind !== 'upcoming' && (
-        <div style={{ margin: '2px 4px 18px' }}>
-          <span className="label">A seguir · {f.next.start}</span>
-          <div className="ttl" style={{ marginTop: 3 }}>{f.next.title}</div>
-        </div>
-      )}
+      <FocusCard date={date} settings={settings} focus={f} onStart={start} />
+    </>
+  );
 
-      {reviewDue && (
-        <button className="card tap" style={{ marginBottom: 14 }} onClick={() => ui.open({ type: 'revisao', date: tomorrow })}>
-          <span className="label">Planejar amanhã</span>
-          <div className="ttl" style={{ marginTop: 4 }}>Seu amanhã já está montado. Revise em poucos minutos.</div>
-          <div className="meta" style={{ marginTop: 2 }}>Se não revisar, ele segue o modelo padrão.</div>
-        </button>
-      )}
-
-      <span className="label" style={{ margin: '0 2px 8px' }}>Registro rápido</span>
-      <div className="grid3">
+  const side = (
+    <>
+      <div className="grid2" style={{ marginBottom: 12 }}>
         <button
-          className="quick"
+          className="tile"
           onClick={() => (defaultWater ? ui.run(() => A.logWater(defaultWater.ml, defaultWater.id), `+${defaultWater.ml} ml de água`) : ui.open({ type: 'water' }))}
           onContextMenu={(e) => {
             e.preventDefault();
             ui.open({ type: 'water' });
           }}
         >
-          <b>{defaultWater ? `+${defaultWater.ml} ml` : 'Água'}</b>
-          <span>{water ? `${(water / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L hoje` : 'Água'}</span>
+          <span>Água · {litros(water)} de {litros(waterGoal)} L</span>
+          <b>+ {defaultWater ? defaultWater.name : 'Água'}</b>
         </button>
         {dose ? (
-          <button className="quick" onClick={() => ui.run(() => A.logDose(dose), `Registrado: ${dose.meds.map((m) => m.name).join(', ')} (${dose.time})`)}>
+          <button className="tile" onClick={() => ui.run(() => A.logDose(dose), `Registrado: ${dose.meds.map((m) => m.name).join(', ')} (${dose.time})`)}>
+            <span>Remédio das {dose.time}</span>
             <b>Tomei</b>
-            <span>Dose das {dose.time}</span>
           </button>
         ) : (
-          <button className="quick done" onClick={() => ui.goPage('saude-meds')}>
-            <b>{meds.length ? 'Em dia' : 'Remédios'}</b>
-            <span>{meds.length ? 'Medicações' : 'Cadastrar'}</span>
+          <button className="tile" onClick={() => ui.goPage('saude-meds')}>
+            <span>Remédios</span>
+            <b>{meds.length ? 'Em dia' : 'Cadastrar'}</b>
           </button>
         )}
-        <button className="quick" onClick={() => ui.open({ type: 'percebi' })}>
-          <b>Percebi</b>
-          <span>Cuidado da pele</span>
-        </button>
       </div>
       {water > 0 && (
-        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
-          <button className="link" onClick={() => ui.open({ type: 'water' })}>Água: outra quantidade ou corrigir</button>
+        <div className="row" style={{ justifyContent: 'flex-end', margin: '-4px 2px 10px' }}>
+          <button className="link small" onClick={() => ui.open({ type: 'water' })}>Água: outra quantidade ou corrigir</button>
         </div>
       )}
-    </>
-  );
 
-  const side = (
-    <>
-      <div className="section">
-        <span className="label">Essencial de hoje</span>
-        <button className="link" onClick={() => ui.setTab('agenda')}>Ver dia ›</button>
-      </div>
-      <div className="list">
-        {essentialAll.map((b) => {
-          const done = b.status === 'done' || b.status === 'partial';
-          return (
-            <div className={`li${done ? ' done' : ''}`} key={b.id}>
-              <button
-                className={`check${done ? ' on' : ''}`}
-                aria-label={done ? `Desmarcar ${b.title}` : `Concluir ${b.title}`}
-                onClick={() => (done ? ui.run(() => A.reopenBlock(date, b.id), 'Desmarcado') : ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`))}
-              >
-                {done && <IconCheck />}
-              </button>
-              <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => ui.open({ type: 'block', date, blockId: b.id })}>
-                <div className="ttl">{b.title}</div>
-                <div className="meta">{b.start} · {b.duration} min</div>
-              </button>
-            </div>
-          );
-        })}
-        {!essentialAll.length && <div className="empty">Nada marcado como essencial hoje.</div>}
-      </div>
+      {reviewDue && (
+        <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.open({ type: 'revisao', date: tomorrow })}>
+          <span className="label">Planejar amanhã</span>
+          <div className="ttl" style={{ marginTop: 4 }}>Seu amanhã já está montado. Revise em poucos minutos.</div>
+          <div className="meta" style={{ marginTop: 2 }}>Se não revisar, ele segue o modelo padrão.</div>
+        </button>
+      )}
 
-      <Challenges date={date} />
-
-      <div className="btnrow two" style={{ marginTop: 18 }}>
-        <button className="btn" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
-        <button className="btn" onClick={() => ui.open({ type: 'capture' })}>Guardar pensamento</button>
+      <div className="linkrow">
+        <button className="link" onClick={() => ui.openDay(date)}>Ver e reorganizar o dia</button>
+        <button className="link" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
       </div>
 
       {!isStandalone() && (
@@ -158,12 +119,10 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
     <div>
       <div className="top">
         <div>
+          <div className="sub" style={{ marginTop: 0, marginBottom: 2 }}>{longDate(date)}</div>
           <h1>{greet}{settings.name ? `, ${settings.name}` : ''}</h1>
-          <div className="sub">{longDate(date)}</div>
         </div>
-        <button className="iconbtn" aria-label="Capturar por voz ou texto" onClick={() => ui.open({ type: 'capture' })}>
-          <IconMic />
-        </button>
+        <span className="meta" style={{ paddingTop: 26, textAlign: 'right' }}>{plan.templateName}</span>
       </div>
       <div className="cols">
         <div>{main}</div>
@@ -173,46 +132,84 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   );
 }
 
-function Challenges({ date }: { date: string }) {
-  const ui = useUI();
-  const list = useLiveQuery(() => db.challenges.where('date').equals(date).toArray(), [date]);
-  useEffect(() => {
-    if (list && !list.length) M.ensureChallenges(date);
-  }, [list, date]);
-  if (!list?.length) return null;
+/* ---------- relógio de 12 h ---------- */
+
+const C = 90;
+const R = 68;
+function pt(min: number, r: number): [number, number] {
+  const a = ((min % 720) / 720) * Math.PI * 2 - Math.PI / 2;
+  return [C + r * Math.cos(a), C + r * Math.sin(a)];
+}
+function arc(m1: number, m2: number, r: number) {
+  const [x1, y1] = pt(m1, r);
+  const [x2, y2] = pt(m2, r);
+  const large = m2 - m1 > 360 ? 1 : 0;
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+/** Relógio de 12 horas: a parte que já passou fica colorida, e cada atividade aparece com a sua cor. */
+function ClockRow({ plan, now, settings, focus: f }: { plan: DayPlan; now: number; settings: Settings; focus: ReturnType<typeof currentFocus> }) {
+  const d = new Date(now);
+  const clockMin = d.getHours() * 60 + d.getMinutes();
+  const halfStart = clockMin < 720 ? 0 : 720;
+  const nowIn = clockMin - halfStart;
+  const blocks = visibleBlocks(plan).filter((b) => b.status !== 'skipped' && b.category !== 'sono');
+  const arcs = blocks
+    .map((b) => {
+      const s = toMin(b.start);
+      const e = s + b.duration;
+      const a1 = Math.max(s, halfStart) - halfStart;
+      const a2 = Math.min(e, halfStart + 720) - halfStart;
+      return { b, a1, a2 };
+    })
+    .filter((x) => x.a2 - x.a1 >= 3);
+  const [hx, hy] = pt(nowIn, R - 8);
+  const [ex, ey] = pt(nowIn, R + 13);
+  const elapsed = nowIn > 1 ? `M${C} ${C} L${C} ${C - R - 13} A${R + 13} ${R + 13} 0 ${nowIn > 360 ? 1 : 0} 1 ${ex.toFixed(1)} ${ey.toFixed(1)} Z` : '';
+  const upcoming = visibleBlocks(plan)
+    .filter((b) => (b.status === 'planned' || b.status === 'paused') && b.category !== 'sono' && dayMin(b.start, settings.dayStartHour) + b.duration > nowDayMin(now, plan.date, settings.dayStartHour))
+    .slice(0, 3);
+  const label = (b: PlanBlock) => (f.block?.id === b.id && f.kind !== 'upcoming' ? 'Agora' : b.start);
+  const hh = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const labelLow = nowIn < 150 || nowIn > 570;
   return (
-    <>
-      <div className="section">
-        <span className="label">Desafios do dia</span>
-        <span className="meta">opcionais</span>
-      </div>
-      <div className="list">
-        {list.map((c) => {
-          const done = c.state === 'done';
-          if (c.state === 'skip') return null;
-          return (
-            <div className={`li${done ? ' done' : ''}`} key={c.id}>
-              <button className={`check${done ? ' on' : ''}`} aria-label={done ? 'Desmarcar desafio' : 'Concluir desafio'} onClick={() => ui.run(() => M.setChallengeState(c.id, done ? 'open' : 'done'), done ? 'Desmarcado' : 'Boa!')}>
-                {done && <IconCheck />}
-              </button>
-              <div className="grow">
-                <div className="ttl">{c.text}</div>
-                {c.area && <div className="meta">{c.area}</div>}
-              </div>
-              {!done && (
-                <button className="link" onClick={() => ui.run(() => M.swapOne(c.id), 'Desafio trocado')}>Trocar</button>
-              )}
-            </div>
-          );
+    <div className="clockrow">
+      <svg width="172" height="172" viewBox="0 0 180 180" role="img" aria-label={`Relógio do dia. Agora ${hh}.`}>
+        <circle cx={C} cy={C} r={R + 13} fill="#fff" />
+        {elapsed && <path d={elapsed} fill="#e9f0eb" />}
+        <circle cx={C} cy={C} r={R} fill="none" stroke="#efece5" strokeWidth={13} />
+        {arcs.map(({ b, a1, a2 }) => (
+          <path key={b.id} d={arc(a1 + 1, a2 - 1, R)} fill="none" stroke={CAT_COLOR[b.category]} strokeWidth={13} opacity={b.status === 'done' || b.status === 'partial' ? 0.45 : 1} />
+        ))}
+        {Array.from({ length: 12 }, (_, h) => {
+          const [x1, y1] = pt(h * 60, R + 18);
+          const [x2, y2] = pt(h * 60, R + 13);
+          return <line key={h} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#b9c2bc" strokeWidth={h % 3 === 0 ? 2 : 1.2} />;
         })}
+        <line x1={C} y1={C} x2={hx} y2={hy} stroke="#2e3a35" strokeWidth={2.5} strokeLinecap="round" />
+        <circle cx={C} cy={C} r={4} fill="#2e3a35" />
+        <text x={C} y={labelLow ? C + 34 : C - 24} textAnchor="middle" fontSize="15" fontWeight="700" fill="#2e3a35">{hh}</text>
+      </svg>
+      <div className="clocklist">
+        {upcoming.map((b) => (
+          <div key={b.id}>
+            <i style={{ background: CAT_COLOR[b.category] }} />
+            <div>
+              <span>{label(b)}</span>
+              <b>{b.title}</b>
+            </div>
+          </div>
+        ))}
+        {!upcoming.length && <div className="meta">Nada mais planejado hoje.</div>}
       </div>
-    </>
+    </div>
   );
 }
 
-function FocusCard({ date, settings, focus: f, now, events, onStart }: { date: string; settings: Settings; focus: ReturnType<typeof currentFocus>; now: number; events: Parameters<typeof computeTimer>[0]; onStart: (b: PlanBlock) => void }) {
+/* ---------- o cartão grande do agora ---------- */
+
+function FocusCard({ date, settings, focus: f, onStart }: { date: string; settings: Settings; focus: ReturnType<typeof currentFocus>; onStart: (b: PlanBlock) => void }) {
   const ui = useUI();
-  const [replan, setReplan] = useState(false);
   const b = f.block;
 
   if (f.kind === 'ended' || !b) {
@@ -225,69 +222,27 @@ function FocusCard({ date, settings, focus: f, now, events, onStart }: { date: s
     );
   }
 
-  if (f.kind === 'active' || f.kind === 'paused') {
-    const t = computeTimer(events, b.id, now);
-    return (
-      <div className="focus on">
-        <span className={`pill${f.kind === 'paused' ? ' warn' : ''}`}>{f.kind === 'active' ? 'Em andamento' : 'Pausado'}</span>
-        <h2>{b.title}</h2>
-        <p className="num">{formatDuration(t.activeMs)} de {b.duration} min</p>
-        <div className="btnrow">
-          {f.kind === 'paused' ? (
-            <button className="btn primary big" onClick={() => ui.run(() => A.resumeBlock(date, b.id), 'Voltou')}>Voltei</button>
-          ) : (
-            <button className="btn primary big" onClick={() => ui.setTab('piloto')}>Abrir o Piloto</button>
-          )}
-          <button className="btn ghost" onClick={() => ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`)}>Concluí</button>
-        </div>
-        <button className="link" style={{ marginTop: 8 }} onClick={() => ui.run(() => A.cancelStart(date, b.id), 'Início apagado. Nada foi contado.')}>
-          Apertei sem querer
-        </button>
-      </div>
-    );
-  }
-
   const late = f.kind === 'late';
   const short = late && b.duration >= 10;
   return (
     <div className="focus on">
-      <span className={`pill${late ? ' warn' : ''}`}>{f.kind === 'upcoming' ? `A seguir · ${b.start}` : late ? `Era às ${b.start}` : 'Agora'}</span>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <span className={`pill${late ? ' warn' : ''}`}>{f.kind === 'upcoming' ? `A seguir · ${b.start}` : late ? `Era às ${b.start}` : `Agora · ${b.start}`}</span>
+        <span className="meta">{b.duration} min</span>
+      </div>
       <h2>{b.title}</h2>
       {b.firstStep && <p>Primeiro passo: {lowerFirst(b.firstStep)}</p>}
       {f.kind === 'upcoming' && f.minutesUntil !== undefined && <p className="meta" style={{ marginTop: 4 }}>Em {f.minutesUntil} min. Pode começar antes, se quiser.</p>}
-      {late && <p className="meta" style={{ marginTop: 4 }}>Ainda cabe. {short ? 'Que tal a versão curta?' : ''}</p>}
-      {!replan ? (
-        <div className="btnrow">
-          {b.timed || late ? (
-            <button className="btn primary big" onClick={() => (short ? ui.run(async () => { const u = await A.startShort(date, b.id); ui.setTab('piloto'); return u; }, 'Versão curta: metade do tempo') : onStart(b))}>
-              {short ? 'Começar versão curta' : 'Comecei'}
-            </button>
-          ) : (
-            <button className="btn primary big" onClick={() => ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`)}>Feito</button>
-          )}
-          <button className="btn ghost" onClick={() => setReplan(true)}>Replanejar</button>
-        </div>
+      {late && <p className="meta" style={{ marginTop: 4 }}>Ainda cabe. {short ? 'Pode fazer a versão curta.' : ''}</p>}
+      {b.timed || late ? (
+        <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => onStart(b)}>Comecei</button>
       ) : (
-        <div className="grid2" style={{ marginTop: 14 }}>
-          <button
-            className="btn"
-            onClick={() =>
-              ui.run(async () => {
-                const r = await A.moveLater(date, b.id);
-                setReplan(false);
-                if (!r.newStart) throw new Error('Não há vaga hoje antes de dormir. Que tal deixar para outro dia?');
-                ui.toast(`Encaixado às ${r.newStart}`, r.undo);
-              })
-            }
-          >
-            Mais tarde
-          </button>
-          <button className="btn" onClick={() => { setReplan(false); ui.run(() => A.skipBlock(date, b.id), 'Fica para outro dia'); }}>Outro dia</button>
-          {short && <button className="btn" style={{ gridColumn: 'span 2' }} onClick={() => { setReplan(false); onStart(b); }}>Comecei (tempo completo)</button>}
-          <button className="btn" style={{ gridColumn: 'span 2' }} onClick={() => { setReplan(false); ui.open({ type: 'ajuda' }); }}>Recomeçar meu dia ou outras opções</button>
-          <button className="btn ghost" style={{ gridColumn: 'span 2' }} onClick={() => setReplan(false)}>Voltar</button>
-        </div>
+        <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`)}>Feito</button>
       )}
+      <div className="linkrow" style={{ marginTop: 6 }}>
+        {short && <button className="link" onClick={() => ui.run(() => A.startShort(date, b.id), 'Versão curta: metade do tempo')}>Versão curta</button>}
+        <button className="link" onClick={() => ui.openDay(date)}>Mudar horário</button>
+      </div>
     </div>
   );
 }

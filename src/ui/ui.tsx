@@ -2,11 +2,14 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import type { ItemKind } from '../core/types';
 import type { Undo } from '../db/actions';
 
-export type Tab = 'hoje' | 'agenda' | 'piloto' | 'vida';
+export type Tab = 'hoje' | 'semana' | 'objetivos' | 'mais';
+export const TABS: Tab[] = ['hoje', 'semana', 'objetivos', 'mais'];
 
 export type Overlay =
   | { type: 'capture'; kind?: ItemKind; context?: string; dump?: boolean }
   | { type: 'percebi' }
+  | { type: 'late'; date: string }
+  | { type: 'done'; date: string; blockId: string }
   | { type: 'ajuda'; mode?: 'travada' | 'entediada' | 'retomar' | 'arrumar' | 'recomecar' }
   | { type: 'revisao'; date: string }
   | { type: 'block'; date: string; blockId: string }
@@ -27,6 +30,8 @@ interface Ctx {
   run: (fn: () => Promise<Undo | void>, msg?: string) => Promise<void>;
   page: Page;
   goPage: (p: Page) => void;
+  day: string | null;
+  openDay: (date: string | null) => void;
 }
 
 const UICtx = createContext<Ctx>(null as unknown as Ctx);
@@ -36,11 +41,25 @@ export function UIProvider({ children, tab, setTab, page, setPage }: { children:
   const [overlay, setOverlay] = useState<Overlay>(null);
   const goPage = useCallback(
     (p: Page) => {
-      setPage(p);
-      if (p) setTab('vida');
+      if (p === 'objetivos') {
+        setPage(null);
+        setTab('objetivos');
+      } else {
+        setPage(p);
+        if (p) setTab('mais');
+      }
       window.scrollTo(0, 0);
     },
     [setPage, setTab],
+  );
+  const [day, setDay] = useState<string | null>(null);
+  const openDay = useCallback(
+    (d: string | null) => {
+      setDay(d);
+      setTab('semana');
+      window.scrollTo(0, 0);
+    },
+    [setTab],
   );
   const [t, setT] = useState<{ msg: string; undo?: Undo; id: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -65,7 +84,7 @@ export function UIProvider({ children, tab, setTab, page, setPage }: { children:
   );
 
   return (
-    <UICtx.Provider value={{ tab, setTab, overlay, open: setOverlay, close: () => setOverlay(null), toast, run, page, goPage }}>
+    <UICtx.Provider value={{ tab, setTab, overlay, open: setOverlay, close: () => setOverlay(null), toast, run, page, goPage, day, openDay }}>
       {children}
       {t && (
         <div className="toast" role="status">

@@ -62,6 +62,8 @@ export interface PlanBlock extends TemplateBlock {
   units?: { label: string; target?: number; done: number; marks: number[] }; // marcas = timestamps de cada +1
   skipReason?: string;
   apptId?: string; // compromisso (consulta, plantão) que gerou o bloco
+  objectiveId?: string; // ação de um objetivo que gerou o bloco
+  actionId?: string;
 }
 
 export interface Priority {
@@ -155,8 +157,23 @@ export const HORIZON_LABEL: Record<Horizon, string> = {
   '1a': '1 ano',
 };
 
+/** O que fazer para chegar ao objetivo: vira atividade na agenda, sozinha. */
+export type ActionFreq = 'dia' | 'semana' | 'mes';
+export const FREQ_LABEL: Record<ActionFreq, string> = { dia: 'Todo dia', semana: 'Toda semana', mes: 'Todo mês' };
+export interface ObjectiveAction {
+  id: string;
+  text: string;
+  freq: ActionFreq;
+  time: string; // HH:MM
+  duration: number; // minutos
+  weekdays?: number[]; // semana: 0=dom … 6=sáb; dia: dias em que vale (vazio = todos)
+  monthDay?: number; // mês: dia do mês (1–28)
+  category?: Category;
+}
+
 export interface Objective {
   id: string;
+  actions?: ObjectiveAction[];
   title: string;
   horizon: Horizon;
   area?: string;

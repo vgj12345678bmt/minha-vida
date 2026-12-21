@@ -58,7 +58,7 @@ export function Revisao({ date, settings }: { date: string; settings: Settings }
               </div>
             </div>
           ) : (
-            <div className="sub">Banco de pendências vazio. Você pode adicionar em Minha Vida › Pendências.</div>
+            <div className="sub">Banco de pendências vazio. Você pode adicionar em Mais › Pendências.</div>
           )}
         </>
       )}
@@ -83,7 +83,7 @@ export function Revisao({ date, settings }: { date: string; settings: Settings }
       </div>
 
       {inbox > 0 && (
-        <button className="card" style={{ width: '100%', textAlign: 'left', marginTop: 14 }} onClick={() => { ui.close(); ui.setTab('vida'); sessionStorage.setItem('mv:vidaOpen', 'inbox'); }}>
+        <button className="card" style={{ width: '100%', textAlign: 'left', marginTop: 14 }} onClick={() => { ui.close(); ui.setTab('mais'); sessionStorage.setItem('mv:vidaOpen', 'inbox'); }}>
           <b>{inbox} {inbox === 1 ? 'captura nova' : 'capturas novas'}</b>
           <div className="sub">Organizar leva segundos. Pode ficar para depois.</div>
         </button>

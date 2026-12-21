@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, fromMin, longDate } from '../../core/dates';
-import { alignment } from '../../core/objectives';
 import { pendingDoseSlots, waterToday } from '../../core/plan';
-import { HORIZON_LABEL, ITEM_KIND_LABEL, type Horizon, type Item, type ItemKind, type Settings, type TemplateBlock, CATEGORY_LABEL, type Category, type BlockKind } from '../../core/types';
+import { ITEM_KIND_LABEL, type Item, type ItemKind, type Settings, type TemplateBlock, CATEGORY_LABEL, type Category, type BlockKind } from '../../core/types';
 import { newId } from '../../core/ids';
 import * as A from '../../db/actions';
 import { exportAll, importAll, markBackupDone, validateBackup, type BackupFile } from '../../db/backup';
 import { db } from '../../db/db';
-import { IconMic } from '../icons';
 import { PageHead } from '../components/PageHead';
-import { ObjetivosPage } from './Objetivos';
 import { AutocuidadoPage, MedsEstoquePage } from './areas/Cuidado';
 import { SaudePage, TreinoRun, AlimentacaoPage } from './areas/Saude';
 import { EstudosPage } from './areas/Estudos';
@@ -23,55 +20,27 @@ import { useUI } from '../ui';
 export function MinhaVida({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const inbox = useLiveQuery(() => db.items.where('state').equals('inbox').count(), [], 0);
-  const objectives = useLiveQuery(() => db.objectives.toArray(), [], []);
   const lowProducts = useLiveQuery(() => db.products.where('restock').equals('precisa').count(), [], 0);
   const meds = useLiveQuery(() => db.meds.toArray(), [], []);
   const lowMeds = meds.filter((m) => m.active && typeof m.stock === 'number' && m.stock / Math.max(1, m.times.length * (m.perDose ?? 1)) <= (m.leadDays ?? 7)).length;
 
   if (ui.page) return <PageRouter page={ui.page} settings={settings} today={today} />;
 
-  const active = objectives.filter((o) => o.state === 'active');
-  const top = [...active].sort((a, b) => (a.priority ?? 2) - (b.priority ?? 2))[0];
-  const al = top ? alignment(top, today) : undefined;
-  const horizons: Horizon[] = ['1s', '1m', '3m', '6m', '1a'];
   const areas: [string, string, string, string?][] = [
-    ['autocuidado', 'Autocuidado', 'Pele, rotinas guiadas, unhas, agendamentos'],
-    ['saude', 'Saúde e treino', 'Academia, cardio, medidas'],
-    ['alimentacao', 'Alimentação e sono', 'Água, refeições, descanso'],
-    ['saude-meds', 'Medicações e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
+    ['autocuidado', 'Autocuidado', 'Rotinas guiadas, pele, unhas, agendamentos'],
+    ['saude-meds', 'Remédios e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
+    ['saude', 'Treino e corpo', 'Academia, cardio, medidas'],
+    ['alimentacao', 'Comida, água e sono', 'Refeições, água, descanso'],
     ['estudos', 'Estudos', 'Cursos, horas e onde parei'],
-    ['financas', 'Financeiro', 'Metas, compras, plantões e GO'],
-    ['inbox', 'Caixa de entrada', 'Ideias, notas e pendências', inbox ? `${inbox} para organizar` : undefined],
-    ['ajustes', 'Revisões e ajustes', 'Rotinas, tempo real, dados'],
+    ['financas', 'Dinheiro', 'Metas, compras, plantões e GO'],
+    ['inbox', 'Ideias e pendências', 'Caixa de entrada e “um dia eu faço”', inbox ? `${inbox} para organizar` : undefined],
+    ['ajustes', 'Ajustes', 'Modelos de dia, tempo real, backup'],
   ];
   return (
     <div>
       <div className="top">
-        <div><h1>Minha Vida</h1><div className="sub">O que importa para mim</div></div>
-        <button className="iconbtn" aria-label="Capturar por voz ou texto" onClick={() => ui.open({ type: 'capture' })}><IconMic /></button>
+        <div><h1>Mais</h1><div className="sub">Tudo o que não precisa estar na frente</div></div>
       </div>
-      <button className="card soft tap" style={{ marginBottom: 18 }} onClick={() => ui.goPage('objetivos')}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <b style={{ fontSize: 19 }}>Mapa de objetivos</b>
-          <span className="link">Abrir ›</span>
-        </div>
-        <div className="timeline">
-          {horizons.map((h) => (
-            <div key={h}><i className={active.some((o) => o.horizon === h) ? '' : 'off'} />{HORIZON_LABEL[h].replace('semana', 'sem.')}</div>
-          ))}
-        </div>
-        {top ? (
-          <>
-            <div className="ttl" style={{ marginTop: 14 }}>{top.title}</div>
-            {top.total ? <div className="progress"><div style={{ width: `${Math.min(100, ((top.done ?? 0) / top.total) * 100)}%` }} /></div> : null}
-            {al && <div className="meta">{al.message}</div>}
-            {al && (al.status === 'abaixo' || al.status === 'risco') && <span className="badge warn" style={{ marginTop: 8 }}>Reavaliar planejamento</span>}
-          </>
-        ) : (
-          <div className="meta" style={{ marginTop: 12 }}>Crie seus objetivos de 1 semana a 1 ano. Eles alimentam a prioridade do dia e os desafios.</div>
-        )}
-      </button>
-      <span className="label" style={{ margin: '0 2px 10px' }}>Minhas áreas</span>
       <div className="areas">
         {areas.map(([k, t, sub, alert]) => (
           <button key={k} className="area" onClick={() => ui.goPage(k)}>
@@ -88,7 +57,6 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
 function PageRouter({ page, settings, today }: { page: string; settings: Settings; today: string }) {
   const [name, ...args] = page.split(':');
   switch (name) {
-    case 'objetivos': return <ObjetivosPage today={today} />;
     case 'autocuidado': return <AutocuidadoPage settings={settings} today={today} />;
     case 'saude': return <SaudePage settings={settings} today={today} />;
     case 'treino-run': return <TreinoRun date={args[0]} blockId={args[1]} fichaId={args[2]} />;
