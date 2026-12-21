@@ -7,8 +7,8 @@ export const TABS: Tab[] = ['hoje', 'semana', 'objetivos', 'mais'];
 
 export type Overlay =
   | { type: 'capture'; kind?: ItemKind; context?: string; dump?: boolean }
-  | { type: 'percebi' }
   | { type: 'late'; date: string }
+  | { type: 'move'; date: string; blockId: string }
   | { type: 'done'; date: string; blockId: string }
   | { type: 'ajuda'; mode?: 'travada' | 'entediada' | 'retomar' | 'arrumar' | 'recomecar' }
   | { type: 'revisao'; date: string }
@@ -30,6 +30,8 @@ interface Ctx {
   run: (fn: () => Promise<Undo | void>, msg?: string) => Promise<void>;
   page: Page;
   goPage: (p: Page) => void;
+  /** volta para a página anterior (ou para o menu) */
+  back: () => void;
   day: string | null;
   openDay: (date: string | null) => void;
 }
@@ -39,19 +41,37 @@ export const useUI = () => useContext(UICtx);
 
 export function UIProvider({ children, tab, setTab, page, setPage }: { children: ReactNode; tab: Tab; setTab: (t: Tab) => void; page: Page; setPage: (p: Page) => void }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
+  // pilha de páginas: "Voltar" retorna para onde você estava (ex.: revisão semanal), não para o menu
+  const readStack = (): string[] => {
+    try {
+      return JSON.parse(localStorage.getItem('mv:pageStack') ?? '[]');
+    } catch {
+      return [];
+    }
+  };
+  const writeStack = (st: string[]) => localStorage.setItem('mv:pageStack', JSON.stringify(st.slice(-10)));
   const goPage = useCallback(
     (p: Page) => {
       if (p === 'objetivos') {
         setPage(null);
         setTab('objetivos');
       } else {
+        if (p && page && page !== p) writeStack([...readStack(), page]);
+        if (!p) writeStack([]);
         setPage(p);
         if (p) setTab('mais');
       }
       window.scrollTo(0, 0);
     },
-    [setPage, setTab],
+    [setPage, setTab, page],
   );
+  const back = useCallback(() => {
+    const st = readStack();
+    const prev = st.pop() ?? null;
+    writeStack(st);
+    setPage(prev);
+    window.scrollTo(0, 0);
+  }, [setPage]);
   const [day, setDay] = useState<string | null>(null);
   const openDay = useCallback(
     (d: string | null) => {
@@ -84,7 +104,7 @@ export function UIProvider({ children, tab, setTab, page, setPage }: { children:
   );
 
   return (
-    <UICtx.Provider value={{ tab, setTab, overlay, open: setOverlay, close: () => setOverlay(null), toast, run, page, goPage, day, openDay }}>
+    <UICtx.Provider value={{ tab, setTab, overlay, open: setOverlay, close: () => setOverlay(null), toast, run, page, goPage, back, day, openDay }}>
       {children}
       {t && (
         <div className="toast" role="status">

@@ -1,4 +1,4 @@
-// Autocuidado (rotinas guiadas, cuidados periódicos, apoio ao Percebi) e Medicações + estoque.
+// Autocuidado (rotinas guiadas, cuidados periódicos) e Medicações + estoque.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, longDate } from '../../../core/dates';
@@ -12,21 +12,20 @@ import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { useNow, usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
+import { checkNum, firstError, parseTimes } from '../../../core/validate';
 
 // ================= Autocuidado =================
-export function AutocuidadoPage({ settings, today }: { settings: Settings; today: string }) {
-  const [tab, setTab] = usePersistent<'rotinas' | 'periodicos' | 'percebi'>('careTab', 'rotinas');
+export function AutocuidadoPage({ today }: { settings?: Settings; today: string }) {
+  const [tab, setTab] = usePersistent<'rotinas' | 'periodicos'>('careTab', 'rotinas');
   return (
     <div>
       <PageHead title="Autocuidado" sub="Rotinas com começo, meio e fim" />
       <div className="seg" style={{ marginBottom: 16 }}>
         <button className={tab === 'rotinas' ? 'on' : ''} onClick={() => setTab('rotinas')}>Rotinas</button>
         <button className={tab === 'periodicos' ? 'on' : ''} onClick={() => setTab('periodicos')}>Agendamentos</button>
-        <button className={tab === 'percebi' ? 'on' : ''} onClick={() => setTab('percebi')}>Percebi</button>
       </div>
       {tab === 'rotinas' && <Routines today={today} />}
       {tab === 'periodicos' && <Cycles today={today} />}
-      {tab === 'percebi' && <PercebiCare settings={settings} />}
     </div>
   );
 }
@@ -247,39 +246,6 @@ function CycleSheet({ c, today, onClose, onEdit }: { c: CareCycle; today: string
   );
 }
 
-function PercebiCare({ settings }: { settings: Settings }) {
-  const ui = useUI();
-  const [alt, setAlt] = useState('');
-  const [showLog, setShowLog] = useState(false);
-  const events = useLiveQuery(() => db.events.where('type').equals('percebi').toArray(), [], []);
-  const withContext = events.filter((e) => !e.undone && e.data?.context);
-  const counts = withContext.reduce<Record<string, number>>((m, e) => ({ ...m, [String(e.data!.context)]: (m[String(e.data!.context)] ?? 0) + 1 }), {});
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  return (
-    <div className="stack">
-      <div className="soft">O botão Percebi fica na tela Hoje. Ele interrompe o automático, oferece uma alternativa e devolve você à atividade. Sem contadores, sem fotos, sem metas.</div>
-      <span className="label">Minhas respostas alternativas</span>
-      <div className="list">
-        {settings.percebiAlternatives.map((a) => (
-          <div key={a} className="li"><div className="grow">{a}</div><button className="link" onClick={() => ui.run(() => A.saveSettings({ percebiAlternatives: settings.percebiAlternatives.filter((x) => x !== a) }), 'Removida')}>Tirar</button></div>
-        ))}
-      </div>
-      <div className="row">
-        <input type="text" placeholder="Nova alternativa (ex.: apertar a bolinha)" value={alt} onChange={(e) => setAlt(e.target.value)} />
-        <button className="btn" disabled={!alt.trim()} onClick={() => ui.run(async () => { await A.saveSettings({ percebiAlternatives: [...settings.percebiAlternatives, alt.trim()] }); setAlt(''); }, 'Adicionada')}>+</button>
-      </div>
-      <span className="label" style={{ marginTop: 8 }}>Prevenção na rotina</span>
-      <p className="meta">Ideias que você pode colocar nos modelos de dia: deixar um objeto para as mãos na mesa antes de estudar; rotina de espelho com tempo marcado e fim claro; luz mais suave no banheiro à noite.</p>
-      <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setShowLog(!showLog)}>{showLog ? 'Esconder contextos' : 'Ver contextos que registrei (opcional)'}</button>
-      {showLog && (
-        <div className="card">
-          {top ? <p>O contexto mais registrado até agora foi <b>{top[0].toLowerCase()}</b>. Isso pode ajudar a preparar uma alternativa para esse momento.</p> : <p className="meta">Nenhum contexto registrado. Registrar é sempre opcional.</p>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ================= Medicações e estoque =================
 export function MedsEstoquePage({ settings, today }: { settings: Settings; today: string }) {
   const [tab, setTab] = usePersistent<'meds' | 'estoque'>('medTab', 'meds');
@@ -358,24 +324,28 @@ function MedSheet({ m, onClose }: { m: Partial<Medication>; onClose: () => void 
   const ui = useUI();
   const [f, setF] = useState<Partial<Medication>>(m);
   const [times, setTimes] = useState((m.times ?? []).join(', '));
-  const num = (v: string) => (v === '' ? undefined : Number(v));
+  const num = (v: string) => (v === '' ? undefined : Number(v.replace(',', '.')));
+  const pt = parseTimes(times);
+  const errStock = checkNum(f.stock, { min: 0, label: 'Unidades em casa' });
+  const errDose = checkNum(f.perDose, { min: 0, minExclusive: true, label: 'Unidades por tomada' });
+  const errLead = checkNum(f.leadDays, { min: 0, max: 365, int: true, label: 'Dias de aviso' });
+  const err = firstError(!f.name?.trim() ? undefined : pt.error, errStock, errDose, errLead);
   return (
     <Sheet onClose={onClose} title={m.id ? m.name ?? 'Medicação' : 'Nova medicação'}>
       <div className="stack">
         <input type="text" placeholder="Nome" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input type="text" placeholder="Apresentação (ex.: 20 mg, comprimido)" value={f.presentation ?? ''} onChange={(e) => setF({ ...f, presentation: e.target.value })} />
-        <label className="field"><span>Horários prescritos</span><input type="text" placeholder="08:00, 20:00" value={times} onChange={(e) => setTimes(e.target.value)} /></label>
+        <label className="field"><span>Horários prescritos</span><input type="text" inputMode="numeric" className={times && pt.error ? 'invalid' : ''} placeholder="08:00, 20:00" value={times} onChange={(e) => setTimes(e.target.value)} /></label>
         <div className="grid2">
-          <label className="field"><span>Unidades em casa</span><input type="number" value={f.stock ?? ''} onChange={(e) => setF({ ...f, stock: num(e.target.value) })} /></label>
-          <label className="field"><span>Unidades por tomada</span><input type="number" value={f.perDose ?? ''} placeholder="1" onChange={(e) => setF({ ...f, perDose: num(e.target.value) })} /></label>
+          <label className="field"><span>Unidades em casa</span><input type="number" min={0} className={errStock ? 'invalid' : ''} value={f.stock ?? ''} onChange={(e) => setF({ ...f, stock: num(e.target.value) })} /></label>
+          <label className="field"><span>Unidades por tomada</span><input type="number" min={0} className={errDose ? 'invalid' : ''} value={f.perDose ?? ''} placeholder="1" onChange={(e) => setF({ ...f, perDose: num(e.target.value) })} /></label>
           <label className="field"><span>Avisar com quantos dias</span><input type="number" value={f.leadDays ?? ''} placeholder="7" onChange={(e) => setF({ ...f, leadDays: num(e.target.value) })} /></label>
           <label className="field"><span>Receita válida até</span><input type="date" value={f.rxValidUntil ?? ''} onChange={(e) => setF({ ...f, rxValidUntil: e.target.value || undefined })} /></label>
         </div>
         <label className="row meta"><input type="checkbox" checked={!!f.rxRequired} onChange={(e) => setF({ ...f, rxRequired: e.target.checked })} /> Precisa de receita</label>
-        <button className="btn primary" disabled={!f.name?.trim()} onClick={() => ui.run(async () => {
-          const ts = times.split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0'));
-          if (!ts.length) throw new Error('Informe ao menos um horário no formato 08:00.');
-          await A.saveMed({ ...f, name: f.name!.trim(), times: ts });
+        {err && <p className="err">{err}</p>}
+        <button className="btn primary" disabled={!f.name?.trim() || !!err || !!pt.error} onClick={() => ui.run(async () => {
+          await A.saveMed({ ...f, name: f.name!.trim(), times: pt.times });
           onClose();
         }, 'Medicação salva')}>Salvar</button>
         {m.id && (

@@ -27,7 +27,7 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
   if (ui.page) return <PageRouter page={ui.page} settings={settings} today={today} />;
 
   const areas: [string, string, string, string?][] = [
-    ['autocuidado', 'Autocuidado', 'Rotinas guiadas, pele, unhas, agendamentos'],
+    ['autocuidado', 'Autocuidado', 'Rotinas guiadas, unhas, sobrancelha, consultas'],
     ['saude-meds', 'Remédios e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
     ['saude', 'Treino e corpo', 'Academia, cardio, medidas'],
     ['alimentacao', 'Comida, água e sono', 'Refeições, água, descanso'],
@@ -431,8 +431,7 @@ export function Dados({ settings, today }: { settings: Settings; today: string }
 export function Ajustes({ settings }: { settings: Settings }) {
   const ui = useUI();
   const [s, setS] = useState(settings);
-  const [alts, setAlts] = useState(settings.percebiAlternatives.join('\n'));
-  const save = () => ui.run(async () => { await db.settings.put({ ...s, percebiAlternatives: alts.split('\n').map((x) => x.trim()).filter(Boolean) }); }, 'Ajustes salvos');
+  const save = () => ui.run(async () => { await db.settings.put(s); }, 'Ajustes salvos');
   return (
     <div className="stack">
       <label className="field">Acordar (usado no alarme do Calendário)<input type="time" value={s.wakeTime} onChange={(e) => setS({ ...s, wakeTime: e.target.value })} /></label>
@@ -443,7 +442,6 @@ export function Ajustes({ settings }: { settings: Settings }) {
           {[0, 2, 3, 4, 5, 6].map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
         </select>
       </label>
-      <label className="field">Alternativas do Percebi (uma por linha)<textarea value={alts} onChange={(e) => setAlts(e.target.value)} /></label>
       <button className="btn primary big" onClick={save}>Salvar ajustes</button>
       <p className="sub">Mudar os horários de acordar e dormir não reescreve os modelos já criados; ajuste-os em Rotinas.</p>
     </div>

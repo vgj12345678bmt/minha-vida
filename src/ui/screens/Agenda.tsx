@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, longDate, monthName, parseYmd, ymd } from '../../core/dates';
+import { addDays, dayMin, dayWord, fromMin, longDate, monthName, parseYmd, ymd } from '../../core/dates';
 import { actionProgress } from '../../core/objplan';
-import type { DayPlan, Settings } from '../../core/types';
+import type { DayPlan, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { IconBack } from '../icons';
@@ -51,8 +51,8 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
             <div>
               {date === today && <Challenges date={date} />}
               <button className="card tap" style={{ marginTop: 14 }} onClick={() => ui.open({ type: 'revisao', date: date > today ? date : addDays(today, 1) })}>
-                <div className="ttl">{date > today ? 'Revisar este dia' : 'Planejamento de amanhã'}</div>
-                <div className="row"><span className="meta grow">Já vem montado · só revisar</span><span className="link">Abrir ›</span></div>
+                <div className="ttl">Conferir {dayWord(date > today ? date : addDays(today, 1), today)}</div>
+                <div className="row"><span className="meta grow">Já vem montado · leva 1 minuto</span><span className="link">Abrir ›</span></div>
               </button>
               <p className="sub" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Mais › Revisões e ajustes › Modelos de dia.</p>
             </div>
@@ -97,6 +97,27 @@ function WeekGoals({ date }: { date: string }) {
   );
 }
 
+/**
+ * Conflito = duas atividades que se cruzam pela metade. Uma atividade marcada como "dentro de outra"
+ * (comer no plantão) ou totalmente contida num plantão/compromisso não é conflito.
+ */
+export function findConflicts(blocks: PlanBlock[], dayStartHour: number): [PlanBlock, PlanBlock][] {
+  const list = blocks
+    .filter((b) => b.status === 'planned' && b.category !== 'sono' && !b.inside && b.duration > 0)
+    .map((b) => ({ b, s: dayMin(b.start, dayStartHour), e: dayMin(b.start, dayStartHour) + b.duration }))
+    .sort((x, y) => x.s - y.s);
+  const out: [PlanBlock, PlanBlock][] = [];
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], c = list[j];
+      if (c.s >= a.e) break;
+      const contained = c.e <= a.e && a.b.kind === 'fixed';
+      const prep = (a.b.apptId && a.b.apptId === c.b.apptId);
+      if (!contained && !prep) out.push([a.b, c.b]);
+    }
+  return out.slice(0, 3);
+}
+
 function DayView({ date, today, settings }: { date: string; today: string; settings: Settings }) {
   const ui = useUI();
   const now = useNow(30000);
@@ -111,6 +132,7 @@ function DayView({ date, today, settings }: { date: string; today: string; setti
   const [adding, setAdding] = useState(false);
   if (!plan || plan.date !== date) return null;
   const skipped = plan.blocks.filter((b) => b.status === 'skipped');
+  const conflicts = findConflicts(plan.blocks, settings.dayStartHour);
 
   return (
     <div>
@@ -137,6 +159,12 @@ function DayView({ date, today, settings }: { date: string; today: string; setti
           ))}
         </div>
       )}
+      {plan.preview && <div className="soft" style={{ marginBottom: 10 }}>Dia passado sem registros. Isto é só o modelo para consulta: não conta como planejado.</div>}
+      {conflicts.map(([a, b]) => (
+        <button key={a.id + b.id} className="soft warnline" onClick={() => ui.open({ type: 'move', date, blockId: b.id })}>
+          Horários se cruzam: <b>{b.title}</b> ({b.start}) começa durante <b>{a.title}</b> (até {fromMin(dayMin(a.start, settings.dayStartHour) + a.duration)}). Toque para mudar.
+        </button>
+      ))}
       <p className="meta" style={{ margin: '0 2px 6px' }}>Segure e arraste para mudar o horário. Puxe a borda de baixo para mudar a duração.</p>
       <DayTimeline plan={plan} dayStartHour={settings.dayStartHour} now={now} isToday={date === today} />
       {skipped.length > 0 && (
@@ -166,6 +194,8 @@ function AddBlock({ date, onDone }: { date: string; onDone: () => void }) {
   const [duration, setDuration] = useState(30);
   const [fixed, setFixed] = useState(false);
   const [prep, setPrep] = useState(0);
+  const [travel, setTravel] = useState(0);
+  const badDur = !(duration > 0 && duration <= 1440);
   return (
     <div className="card stack" style={{ marginTop: 12 }}>
       <input type="text" placeholder="O quê? Ex.: Consulta dermatologista" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
@@ -182,17 +212,25 @@ function AddBlock({ date, onDone }: { date: string; onDone: () => void }) {
           <span className="meta">min</span>
         </div>
       )}
+      {fixed && (
+        <div className="row">
+          <span className="grow meta">Deslocamento (para saber a hora de sair)</span>
+          <div className="stepper"><button onClick={() => setTravel(Math.max(0, travel - 5))}>−</button><span>{travel}</span><button onClick={() => setTravel(travel + 5)}>+</button></div>
+          <span className="meta">min</span>
+        </div>
+      )}
+      {badDur && <p className="err">A duração precisa ser de 1 a 1440 minutos.</p>}
       <div className="btnrow">
-        <button className="btn primary" disabled={!title.trim()} onClick={() => ui.run(async () => {
+        <button className="btn primary" disabled={!title.trim() || badDur || !start} onClick={() => ui.run(async () => {
           if (fixed) {
-            const a = await A.saveAppt({ title: title.trim(), date, start, duration, category: 'outro', prepMin: prep || undefined, source: { type: 'manual' } });
+            const a = await A.saveAppt({ title: title.trim(), date, start, duration, category: 'outro', prepMin: prep || undefined, travelMin: travel || undefined, source: { type: 'manual' } });
             onDone();
             return () => A.deleteAppt(a.id).then(() => undefined);
           }
           const u = await A.addBlock(date, { title: title.trim(), start, duration, category: 'outro', kind: 'flexible', timed: true });
           onDone();
           return u;
-        }, fixed && prep ? `Adicionado, com aviso para se arrumar ${prep} min antes` : 'Adicionado')}>Adicionar</button>
+        }, fixed && prep + travel ? `Adicionado, com aviso para se arrumar ${prep + travel} min antes` : 'Adicionado')}>Adicionar</button>
         <button className="btn ghost" onClick={onDone}>Cancelar</button>
       </div>
     </div>

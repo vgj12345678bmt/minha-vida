@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import * as A from '../db/actions';
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
 import { IconCal, IconDots, IconMap, IconPlus, IconSun } from './icons';
@@ -11,11 +13,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { MinhaVida } from './screens/MinhaVida';
 import { Revisao } from './screens/Revisao';
-import { AjudaSheet, BlockSheet, CaptureSheet, LateSheet, PercebiSheet, PrioritySheet, WaterSheet } from './overlays';
+import { AjudaSheet, BlockSheet, CaptureSheet, LateSheet, MoveSheet, PrioritySheet, WaterSheet } from './overlays';
 import type { Settings } from '../core/types';
 
 export function App() {
   const settings = useSettings();
+  useEffect(() => {
+    if (settings?.onboarded) A.upgradeTemplates().catch(() => {});
+  }, [settings?.onboarded]);
   const [rawTab, setTab] = usePersistent<Tab>('tab', 'hoje');
   const tab: Tab = TABS.includes(rawTab) ? rawTab : 'hoje';
   const [page, setPage] = usePersistent<string | null>('page', null);
@@ -61,8 +66,8 @@ function Shell({ settings }: { settings: Settings }) {
         ))}
       </nav>
       {o?.type === 'capture' && <CaptureSheet kind={o.kind} context={o.context} dump={o.dump} />}
-      {o?.type === 'percebi' && <PercebiSheet settings={settings} />}
       {o?.type === 'late' && <LateSheet date={o.date} />}
+      {o?.type === 'move' && <MoveSheet date={o.date} blockId={o.blockId} settings={settings} />}
       {o?.type === 'done' && <DoneOverlay date={o.date} blockId={o.blockId} />}
       {o?.type === 'ajuda' && <AjudaSheet settings={settings} date={today} initial={o.mode} />}
       {o?.type === 'revisao' && <Revisao date={o.date} settings={settings} />}

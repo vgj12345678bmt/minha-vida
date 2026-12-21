@@ -7,7 +7,8 @@ import { alignment, ALIGNMENT_LABEL, ALIGNMENT_OPTIONS } from '../../core/object
 import { newId } from '../../core/ids';
 import { FREQ_LABEL, HORIZON_LABEL, type ActionFreq, type DayPlan, type Horizon, type Objective, type ObjectiveAction } from '../../core/types';
 import { actionProgress } from '../../core/objplan';
-import { daysBetween } from '../../core/dates';
+import { daysBetween, logicalDate } from '../../core/dates';
+import { checkNum, firstError } from '../../core/validate';
 import type { Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
@@ -253,6 +254,8 @@ function ObjectiveSheet({ o, all, today, onClose, onEdit, onChild }: { o: Object
   );
 }
 
+const fmtH = (h: number) => `${(Math.round(h * 10) / 10).toLocaleString('pt-BR')} h`;
+
 export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: Objective[]; onDone: (id?: string) => void }) {
   const ui = useUI();
   const [f, setF] = useState<Partial<Objective>>(o);
@@ -260,6 +263,17 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
   const [ms, setMs] = useState('');
   const set = (k: keyof Objective, v: unknown) => setF({ ...f, [k]: v === '' ? undefined : v });
   const num = (v: string) => (v === '' ? undefined : Number(v.replace(',', '.')));
+  const err = firstError(
+    checkNum(f.total, { min: 0, minExclusive: true, label: 'A quantidade total' }),
+    checkNum(f.done, { min: 0, max: f.total, label: 'O que já foi feito' }),
+    checkNum(f.minPerUnit, { min: 0, minExclusive: true, max: 1440, label: 'Minutos por unidade' }),
+    checkNum(f.hoursPerWeek, { min: 0, max: 112, label: 'Horas por semana' }),
+    checkNum(f.daysPerWeek, { min: 1, max: 7, int: true, label: 'Dias por semana' }),
+  );
+  // análise de viabilidade AO VIVO, antes de salvar
+  const today = logicalDate(Date.now());
+  const live = !err && f.total && f.deadline ? alignment({ createdAt: Date.now(), ...f, state: 'active' } as Objective, today) : undefined;
+  const fits = live?.hoursNeeded !== undefined && live.hoursAvailable !== undefined && f.minPerUnit ? Math.min(f.total!, (f.done ?? 0) + Math.floor((live.hoursAvailable * 60) / f.minPerUnit)) : undefined;
   return (
     <div className="stack">
       <input type="text" placeholder="Objetivo. Ex.: Concluir o curso de ATB" value={f.title ?? ''} autoFocus onChange={(e) => set('title', e.target.value)} />
@@ -295,6 +309,21 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
               </select>
             </label>
           </div>
+          {err && <p className="err">{err}</p>}
+          {live && live.status !== 'sem-dados' && (
+            <div className={`soft${live.status === 'risco' || live.status === 'abaixo' ? ' warnbox' : ''}`}>
+              {live.status === 'risco' && live.hoursNeeded !== undefined && live.hoursAvailable !== undefined && live.hoursAvailable < live.hoursNeeded ? (
+                <>
+                  <b>Essa meta precisa de um ajuste.</b>
+                  <div>Você precisa de {fmtH(live.hoursNeeded)} e tem {fmtH(live.hoursAvailable)} reservadas até o prazo.</div>
+                  {fits !== undefined && <div>Nesse ritmo, conclui {fits} de {f.total} {f.unit ?? ''}. Faltam {fmtH(live.hoursNeeded - live.hoursAvailable)}.</div>}
+                  <div className="meta" style={{ marginTop: 6 }}>Opções: estender o prazo, diminuir a quantidade ou reservar mais horas. Nada muda sozinho.</div>
+                </>
+              ) : (
+                <><b>{ALIGNMENT_LABEL[live.status]}.</b> {live.message}</>
+              )}
+            </div>
+          )}
           <input type="text" placeholder="Critério de conclusão (metas sem número)" value={f.criterion ?? ''} onChange={(e) => set('criterion', e.target.value)} />
           <span className="label">Marcos (para metas sem número)</span>
           {(f.milestones ?? []).map((m) => (
@@ -312,7 +341,7 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
         </>
       )}
       <div className="btnrow">
-        <button className="btn primary" disabled={!f.title?.trim() || !f.horizon} onClick={() => ui.run(async () => { const saved = await A.saveObjective({ ...f, title: f.title!.trim(), horizon: f.horizon! }); onDone(saved.id); }, 'Objetivo salvo')}>Salvar</button>
+        <button className="btn primary" disabled={!f.title?.trim() || !f.horizon || !!err} onClick={() => ui.run(async () => { const saved = await A.saveObjective({ ...f, title: f.title!.trim(), horizon: f.horizon! }); onDone(saved.id); }, 'Objetivo salvo')}>Salvar</button>
         <button className="btn ghost" onClick={() => onDone()}>Cancelar</button>
       </div>
     </div>

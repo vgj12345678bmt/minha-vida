@@ -1,3 +1,4 @@
+import { parseTimes } from '../../core/validate';
 import { useState } from 'react';
 import { onboard } from '../../db/actions';
 
@@ -6,6 +7,7 @@ export function Onboarding() {
   const [wake, setWake] = useState('08:00');
   const [sleep, setSleep] = useState('23:00');
   const [meds, setMeds] = useState<{ name: string; times: string }[]>([]);
+  const medErr = meds.filter((m) => m.name.trim() && m.times.trim()).map((m) => parseTimes(m.times).error).find(Boolean);
   const [busy, setBusy] = useState(false);
 
   const finish = async () => {
@@ -15,7 +17,7 @@ export function Onboarding() {
       sleepTime: sleep,
       meds: meds
         .filter((m) => m.name.trim())
-        .map((m) => ({ name: m.name, times: m.times.split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0')) }))
+        .map((m) => ({ name: m.name, times: parseTimes(m.times).times }))
         .filter((m) => m.times.length),
     });
   };
@@ -39,7 +41,7 @@ export function Onboarding() {
           {meds.map((m, i) => (
             <div className="row" key={i}>
               <input type="text" className="grow" placeholder="Nome" value={m.name} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-              <input type="text" style={{ width: 130 }} placeholder="08:00, 20:00" inputMode="numeric" value={m.times} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, times: e.target.value } : x)))} />
+              <input type="text" style={{ width: 130 }} className={m.times && parseTimes(m.times).error ? 'invalid' : ''} placeholder="08:00, 20:00" inputMode="numeric" value={m.times} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, times: e.target.value } : x)))} />
             </div>
           ))}
           <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setMeds([...meds, { name: '', times: '' }])}>
@@ -53,7 +55,8 @@ export function Onboarding() {
         O app já vem com modelos de dia (estudos, estudos + academia, final de semana, pouca energia, plantão), montados a partir dos seus horários. Você revisa e muda quando quiser.
       </div>
 
-      <button className="btn primary big" style={{ marginTop: 22 }} disabled={busy} onClick={finish}>
+      {medErr && <p className="err" style={{ marginTop: 10 }}>{medErr}</p>}
+      <button className="btn primary big" style={{ marginTop: 22 }} disabled={busy || !!medErr} onClick={finish}>
         Começar
       </button>
     </div>

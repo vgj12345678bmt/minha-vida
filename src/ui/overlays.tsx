@@ -39,42 +39,6 @@ export function CaptureSheet({ kind, context, dump }: { kind?: ItemKind; context
   );
 }
 
-const CONTEXTS = ['Espelho', 'Estudo', 'Celular', 'Cama', 'Ansiedade', 'Tédio', 'Sem perceber'];
-
-export function PercebiSheet({ settings }: { settings: Settings }) {
-  const ui = useUI();
-  const [eventId, setEventId] = useState<string>();
-  const [ctx, setCtx] = useState<string>();
-  const [hard, setHard] = useState(false);
-  const alts = settings.percebiAlternatives.length ? settings.percebiAlternatives : ['Fazer outra coisa com as mãos por 2 minutos.'];
-  const [i, setI] = useState(() => Math.floor(Math.random() * alts.length));
-  useEffect(() => {
-    A.logPercebi(undefined, alts[i]).then((e) => setEventId(e.id));
-    // registra uma vez ao abrir
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const back = async () => {
-    if (eventId && (ctx || hard)) await A.annotateEvent(eventId, { context: ctx, stillHard: hard || undefined, alternative: alts[i] });
-    ui.close();
-  };
-  return (
-    <Sheet onClose={back}>
-      <h3>Mexendo na pele? Você percebeu, e isso já é o mais importante.</h3>
-      <div className="soft" style={{ fontSize: 17, padding: 16 }}>{alts[i]}</div>
-      {alts.length > 1 && <button className="link" onClick={() => setI((i + 1) % alts.length)}>Outra alternativa</button>}
-      <div className="label" style={{ margin: '16px 0 8px' }}>Onde estava? (opcional)</div>
-      <div className="chips">
-        {CONTEXTS.map((c) => (
-          <button key={c} className={`chip${ctx === c ? ' on' : ''}`} onClick={() => setCtx(ctx === c ? undefined : c)}>{c}</button>
-        ))}
-        <button className={`chip${hard ? ' on' : ''}`} onClick={() => setHard(!hard)}>Ainda está difícil</button>
-      </div>
-      <button className="btn primary big" style={{ marginTop: 18 }} onClick={back}>Voltar ao que eu fazia</button>
-      <p className="sub" style={{ marginTop: 10 }}>Sem contadores e sem notas. As alternativas podem ser editadas em Mais › Ajustes. Este apoio não substitui acompanhamento profissional.</p>
-    </Sheet>
-  );
-}
-
 export function WaterSheet({ settings }: { settings: Settings }) {
   const ui = useUI();
   const [name, setName] = useState('Minha garrafa');
@@ -327,7 +291,6 @@ export function AjudaSheet({ settings, date, initial }: { settings: Settings; da
           {essential ? 'Sair do modo essencial' : 'Modo essencial'}
         </button>
         <button className="btn" onClick={() => setMode('recomecar')}>Recomeçar meu dia</button>
-        <button className="btn" onClick={() => ui.open({ type: 'percebi' })}>Estou mexendo na pele</button>
       </div>
     </Sheet>
   );
@@ -438,6 +401,53 @@ export function LateSheet({ date }: { date: string }) {
         ))}
       </div>
       <button className="btn ghost" style={{ width: '100%', marginTop: 12 }} onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Prefiro recomeçar o dia do zero</button>
+    </Sheet>
+  );
+}
+
+/** Mudar horário de UMA atividade: atalhos de um toque, com prévia do que ela vai encontrar no novo horário. */
+export function MoveSheet({ date, blockId, settings }: { date: string; blockId: string; settings: Settings }) {
+  const ui = useUI();
+  const plan = useLiveQuery(() => db.plans.get(date), [date]);
+  const [custom, setCustom] = useState('');
+  const [pick, setPick] = useState<number>();
+  const b = plan?.blocks.find((x) => x.id === blockId);
+  if (!plan || !b) return null;
+  const nm = nowDayMin(Date.now(), date, settings.dayStartHour);
+  const round5 = (m: number) => Math.ceil(m / 5) * 5;
+  const options: [string, number][] = [
+    ['Agora', round5(nm)],
+    ['+15 min', round5(nm + 15)],
+    ['+30 min', round5(nm + 30)],
+    ['+1 h', round5(nm + 60)],
+  ];
+  const target = pick ?? (custom ? dayMin(custom, settings.dayStartHour) : undefined);
+  const hits = target === undefined ? [] : plan.blocks.filter((x) => x.id !== b.id && x.status === 'planned' && x.category !== 'sono' && dayMin(x.start, settings.dayStartHour) < target + b.duration && dayMin(x.start, settings.dayStartHour) + x.duration > target);
+  const sleep = plan.blocks.find((x) => x.category === 'sono');
+  const pastSleep = target !== undefined && sleep && target + b.duration > dayMin(sleep.start, settings.dayStartHour);
+  const apply = () => target !== undefined && ui.run(async () => { const u = await A.moveBlockTo(date, b.id, fromMin(target)); ui.close(); return u; }, `${b.title}: ${fromMin(target)}`);
+  return (
+    <Sheet onClose={ui.close} title="Quando você quer fazer isso?">
+      <p className="sub" style={{ marginBottom: 12 }}>{b.title} · {b.duration} min · estava às {b.start}</p>
+      <div className="grid2">
+        {options.map(([l, m]) => (
+          <button key={l} className={`btn${pick === m && !custom ? ' on' : ''}`} onClick={() => { setCustom(''); setPick(m); }}>{l}<span className="meta" style={{ marginLeft: 6 }}>{fromMin(m)}</span></button>
+        ))}
+      </div>
+      <label className="field" style={{ marginTop: 12 }}>Escolher horário
+        <input type="time" value={custom} onChange={(e) => { setPick(undefined); setCustom(e.target.value); }} />
+      </label>
+      {target !== undefined && (
+        <div className="soft" style={{ marginTop: 12 }}>
+          {hits.length ? <>Vai coincidir com: <b>{hits.map((h) => `${h.title} (${h.start})`).join(', ')}</b>. Se quiser, use “Reorganizar o restante”.</> : <>Às {fromMin(target)} o horário está livre.</>}
+          {pastSleep && <> Passa do horário de dormir ({sleep!.start}).</>}
+        </div>
+      )}
+      <button className="btn primary big" style={{ marginTop: 14 }} disabled={target === undefined} onClick={apply}>Mudar para {target !== undefined ? fromMin(target) : '…'}</button>
+      <div className="linkrow" style={{ marginTop: 6 }}>
+        <button className="link" onClick={() => ui.open({ type: 'late', date })}>Reorganizar o restante</button>
+        <button className="link" onClick={() => ui.run(async () => { const u = await A.skipBlock(date, b.id); ui.close(); return u; }, 'Fica para outro dia')}>Tirar de hoje</button>
+      </div>
     </Sheet>
   );
 }

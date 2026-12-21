@@ -100,3 +100,12 @@ export function formatMinutes(min: number): string {
 export function daysBetween(a: string, b: string): number {
   return Math.round((parseYmd(b).getTime() - parseYmd(a).getTime()) / 86400000);
 }
+
+/** "hoje", "amanhã", "ontem" ou "quinta, 24/12": nunca chama de amanhã um dia que não é amanhã. */
+export function dayWord(date: string, today: string): string {
+  if (date === today) return 'hoje';
+  if (date === addDays(today, 1)) return 'amanhã';
+  if (date === addDays(today, -1)) return 'ontem';
+  const d = parseYmd(date);
+  return `${WEEKDAYS[d.getDay()].split('-')[0]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+}

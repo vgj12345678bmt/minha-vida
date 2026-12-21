@@ -1,5 +1,5 @@
 // Tempo real: previsto × realizado, calculado dos eventos. Sem nota do dia, sem julgamento.
-import { tsOf } from './dates';
+import { addDays, tsOf } from './dates';
 import { computeTimer } from './timer';
 import { CATEGORY_LABEL, type AppEvent, type Category, type DayPlan } from './types';
 
@@ -15,6 +15,16 @@ export interface DayReport {
   noTimingDone: number; // concluídas sem cronômetro (não viram horas)
 }
 
+/**
+ * Plano montado só depois que o dia já tinha acabado (por ex. ao consultar o calendário antes da correção de 21/12)
+ * ou prévia nunca guardada: não conta como "planejado".
+ */
+export function isRetroactive(plan: DayPlan, dayStartHour = 4): boolean {
+  if (plan.preview) return true;
+  const end = tsOf(addDays(plan.date, 1), `${String(dayStartHour).padStart(2, '0')}:00`, dayStartHour);
+  return plan.createdAt >= end;
+}
+
 export function dayReport(plan: DayPlan, events: AppEvent[], now: number, dayStartHour = 4): DayReport {
   const map = new Map<Category, CategoryTime>();
   const get = (c: Category) => {
@@ -24,8 +34,9 @@ export function dayReport(plan: DayPlan, events: AppEvent[], now: number, daySta
   let pauseMin = 0;
   const startDelays: DayReport['startDelays'] = [];
   let noTimingDone = 0;
+  const countPlan = !isRetroactive(plan, dayStartHour);
   for (const b of plan.blocks) {
-    if (b.status !== 'skipped' && b.category !== 'sono') get(b.category).plannedMin += b.duration;
+    if (countPlan && b.status !== 'skipped' && b.category !== 'sono') get(b.category).plannedMin += b.duration;
     const t = computeTimer(events, b.id, now);
     if (t.startedAt) {
       get(b.category).realMin += Math.round(t.activeMs / 60000);
@@ -42,7 +53,7 @@ export function dayReport(plan: DayPlan, events: AppEvent[], now: number, daySta
     pauseMin,
     startDelays: startDelays.sort((a, b) => b.delayMin - a.delayMin),
     doneCount: plan.blocks.filter((b) => b.status === 'done' || b.status === 'partial').length,
-    plannedCount: plan.blocks.filter((b) => b.status !== 'skipped' && b.category !== 'sono').length,
+    plannedCount: !countPlan ? 0 : plan.blocks.filter((b) => b.status !== 'skipped' && b.category !== 'sono').length,
     noTimingDone,
   };
 }

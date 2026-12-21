@@ -12,6 +12,7 @@ import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
+import { checkNum } from '../../../core/validate';
 import { Agua } from '../MinhaVida';
 
 // ================= Saúde e treino =================
@@ -213,11 +214,16 @@ function Cardio({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const logs = useLiveQuery(() => db.cardio.orderBy('date').reverse().limit(30).toArray(), [], []);
   const modes = settings.cardioModes ?? ['Caminhada', 'Corrida', 'Bicicleta', 'Elíptico'];
-  const [mode, setMode] = useState(modes[0]);
-  const [min, setMin] = useState(30);
-  const [km, setKm] = useState('');
+  // rascunho guardado: trocar de aba ou fechar o app não perde o que foi escolhido
+  const [mode, setMode] = usePersistent('draft:cardio:mode', modes[0]);
+  const [min, setMin] = usePersistent('draft:cardio:min', 30);
+  const [km, setKm] = usePersistent('draft:cardio:km', '');
+  const [day, setDay] = usePersistent('draft:cardio:day', '');
   const [newMode, setNewMode] = useState('');
   const week = logs.filter((l) => l.date >= addDays(today, -6)).reduce((s, l) => s + l.minutes, 0);
+  const errKm = checkNum(km, { min: 0, minExclusive: true, max: 300, label: 'A distância' });
+  const date = day && day <= today ? day : today;
+  const last = logs[0];
   return (
     <div className="cols">
       <div>
@@ -225,8 +231,11 @@ function Cardio({ settings, today }: { settings: Settings; today: string }) {
         <div className="card stack">
           <div className="chips">{modes.map((m) => <button key={m} className={`chip${mode === m ? ' on' : ''}`} onClick={() => setMode(m)}>{m}</button>)}</div>
           <div className="row"><span className="grow">Duração</span><div className="stepper"><button onClick={() => setMin(Math.max(5, min - 5))}>−</button><span>{min}</span><button onClick={() => setMin(min + 5)}>+</button></div><span className="meta">min</span></div>
-          <input type="text" inputMode="decimal" placeholder="Distância em km (opcional)" value={km} onChange={(e) => setKm(e.target.value)} />
-          <button className="btn primary" onClick={() => ui.run(async () => { const r = await M.logCardio({ date: today, mode, minutes: min, km: km ? Number(km.replace(',', '.')) : undefined }); setKm(''); return r.undo; }, 'Cardio registrado')}>Registrar</button>
+          <input type="text" inputMode="decimal" className={errKm ? 'invalid' : ''} placeholder="Distância em km (opcional)" value={km} onChange={(e) => setKm(e.target.value)} />
+          <label className="field"><span>Dia (para registrar um dia anterior)</span><input type="date" max={today} value={day || today} onChange={(e) => setDay(e.target.value === today ? '' : e.target.value)} /></label>
+          {errKm && <p className="err">{errKm}</p>}
+          <button className="btn primary" disabled={!!errKm} onClick={() => ui.run(async () => { const r = await M.logCardio({ date, mode, minutes: min, km: km ? Number(km.replace(',', '.')) : undefined }); setKm(''); setDay(''); return r.undo; }, 'Cardio registrado')}>Registrar</button>
+          {last && <button className="btn" onClick={() => ui.run(async () => (await M.logCardio({ date: today, mode: last.mode, minutes: last.minutes, km: last.km })).undo, `Registrado: ${last.mode}, ${last.minutes} min`)}>Repetir o último ({last.mode}, {last.minutes} min)</button>}
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           <input type="text" placeholder="Nova modalidade favorita" value={newMode} onChange={(e) => setNewMode(e.target.value)} />
@@ -253,21 +262,27 @@ function Medidas({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const names = settings.measureNames ?? ['Peso (kg)', 'Cintura (cm)', 'Quadril (cm)', 'Braço (cm)', 'Coxa (cm)'];
   const logs = useLiveQuery(() => db.measures.orderBy('date').toArray(), [], []);
-  const [vals, setVals] = useState<Record<string, string>>({});
+  const [vals, setVals] = usePersistent<Record<string, string>>('draft:medidas', {});
+  const [day, setDay] = usePersistent('draft:medidas:day', '');
   const [newName, setNewName] = useState('');
   const lastOf = (n: string) => [...logs].reverse().find((l) => l.values[n] !== undefined);
+  const errs = Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim()).map(([k, v]) => [k, checkNum(v, { min: 0, minExclusive: true, max: 999, label: k.split(' (')[0] })]));
+  const err = Object.values(errs).find(Boolean);
   return (
     <div className="cols">
       <div>
         <div className="card stack">
           <span className="label">Novo registro (só o que quiser)</span>
           {names.map((n) => (
-            <label key={n} className="field"><span>{n}{lastOf(n) ? ` · último: ${lastOf(n)!.values[n]}` : ''}</span><input type="text" inputMode="decimal" value={vals[n] ?? ''} onChange={(e) => setVals({ ...vals, [n]: e.target.value })} /></label>
+            <label key={n} className="field"><span>{n}{lastOf(n) ? ` · último: ${lastOf(n)!.values[n]}` : ''}</span><input type="text" inputMode="decimal" className={errs[n] ? 'invalid' : ''} value={vals[n] ?? ''} onChange={(e) => setVals({ ...vals, [n]: e.target.value })} /></label>
           ))}
-          <button className="btn primary" disabled={!Object.values(vals).some((v) => v.trim())} onClick={() => ui.run(async () => {
+          <label className="field"><span>Data da medição</span><input type="date" max={today} value={day || today} onChange={(e) => setDay(e.target.value === today ? '' : e.target.value)} /></label>
+          {err && <p className="err">{err}</p>}
+          <button className="btn primary" disabled={!!err || !Object.values(vals).some((v) => v.trim())} onClick={() => ui.run(async () => {
             const values = Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim()).map(([k, v]) => [k, Number(v.replace(',', '.'))]));
-            const r = await M.logMeasure({ date: today, values });
+            const r = await M.logMeasure({ date: day && day <= today ? day : today, values });
             setVals({});
+            setDay('');
             return r.undo;
           }, 'Registrado')}>Salvar</button>
         </div>

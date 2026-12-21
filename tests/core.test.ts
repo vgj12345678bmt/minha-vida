@@ -53,11 +53,40 @@ describe('plano e foco', () => {
     expect(f.kind).toBe('now');
     expect(f.block?.title).toMatch(/Banho/);
   });
-  it('atrasado vira "late" com opções, não some', () => {
+  it('pouco atrasado vira "late" (ainda dá tempo)', () => {
     const p = planFromTemplate(D, estudos);
-    const f = currentFocus(p, at('11:00'));
+    const f = currentFocus(p, at('08:40'));
     expect(f.kind).toBe('late');
     expect(f.block?.title).toMatch(/Banho/);
+  });
+  it('muito atrasado não vira "agora": vai para Vamos retomar, sem sumir', () => {
+    const p = planFromTemplate(D, estudos);
+    const f = currentFocus(p, at('11:00'));
+    expect(f.block?.title).not.toMatch(/Banho/);
+    expect(f.missed.map((b) => b.title).join()).toMatch(/Banho/);
+  });
+  it('acabou de acordar tarde: o banho vem primeiro', () => {
+    const p = planFromTemplate(D, estudos);
+    const f = currentFocus(p, at('11:00'), 4, at('10:55'));
+    expect(f.kind).toBe('now');
+    expect(f.block?.title).toMatch(/Banho/);
+    expect(f.after[0].title).toMatch(/Vestir/);
+    expect(f.missed.map((b) => b.title).join()).not.toMatch(/Vestir/);
+  });
+  it('às 23h encerra o dia: nada da manhã, nem jantar', () => {
+    const p = planFromTemplate(D, estudos);
+    for (const t of ['22:45', '23:02']) {
+      const f = currentFocus(p, at(t));
+      expect(f.kind).toBe('night');
+      expect(f.block?.title ?? '').not.toMatch(/Banho|Jantar|manhã/);
+      expect(f.missed).toEqual([]);
+    }
+  });
+  it('mostra as próximas 3 em "Depois"', () => {
+    const p = planFromTemplate(D, estudos);
+    const f = currentFocus(p, at('08:05'));
+    expect(f.after).toHaveLength(3);
+    expect(f.after[0].title).toMatch(/Vestir/);
   });
   it('Recomeçar: banho primeiro, sono intacto, nada empilhado depois do sono', () => {
     const p = planFromTemplate(D, estudos);

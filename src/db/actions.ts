@@ -3,7 +3,7 @@
 import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd } from '../core/dates';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
-import { defaultTemplates, sortBlocks } from '../core/templates';
+import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
 import type { AppEvent, Appt, DayPlan, EventType, Item, ItemKind, Medication, Objective, PlanBlock, Priority, Settings } from '../core/types';
 import { tsOf } from '../core/dates';
 import { actionOccursOn, objectiveLiveOn } from '../core/objplan';
@@ -38,11 +38,6 @@ export async function onboard(input: { wakeTime: string; sleepTime: string; meds
     weekdayTemplate: { 0: fds.id, 1: estudos.id, 2: academia.id, 3: estudos.id, 4: academia.id, 5: estudos.id, 6: fds.id },
     defaultTemplateId: estudos.id,
     waterContainers: [],
-    percebiAlternatives: [
-      'Segurar um objeto para as mãos (bolinha, anel, massinha).',
-      'Lavar as mãos e passar hidratante.',
-      'Sair da frente do espelho e beber um copo de água.',
-    ],
     reviewTime: (() => {
       const m = dayMin(input.sleepTime) - 90;
       return fromMin(m);
@@ -55,10 +50,27 @@ export async function onboard(input: { wakeTime: string; sleepTime: string; meds
   });
 }
 
-export async function ensurePlan(date: string): Promise<DayPlan> {
+/**
+ * O plano do dia. Hoje e dias futuros são montados a partir do modelo e guardados.
+ * Dia passado sem plano: só uma prévia do modelo, que NÃO é guardada (consultar o calendário
+ * não pode criar histórico). Ele só é guardado se você registrar algo nele (persist = true).
+ */
+const previews = new Map<string, DayPlan>(); // a mesma prévia (mesmos ids) até ser guardada
+
+export async function ensurePlan(date: string, persist?: boolean): Promise<DayPlan> {
   const existing = await db.plans.get(date);
   if (existing) return existing;
   const s = await settingsOrThrow();
+  const keep = persist ?? date >= logicalDate(Date.now(), s.dayStartHour);
+  const cached = previews.get(date);
+  if (cached) {
+    if (!keep) return cached;
+    previews.delete(date);
+    const real = { ...cached, createdAt: Date.now() };
+    delete real.preview;
+    await db.plans.put(real);
+    return real;
+  }
   const weekday = parseYmd(date).getDay();
   const tid = s.weekdayTemplate[weekday] ?? s.defaultTemplateId;
   const t = (await db.templates.get(tid)) ?? (await db.templates.toArray())[0];
@@ -78,6 +90,11 @@ export async function ensurePlan(date: string): Promise<DayPlan> {
   for (const a of appts) insertApptBlocks(plan, a, s.dayStartHour);
   const objectives = await db.objectives.toArray();
   for (const o of objectives) insertObjectiveBlocks(plan, o, s.dayStartHour);
+  if (!keep) {
+    const pv = { ...plan, preview: true };
+    previews.set(date, pv);
+    return pv;
+  }
   await db.plans.put(plan);
   return plan;
 }
@@ -184,10 +201,11 @@ export async function deleteAppt(id: string): Promise<Undo> {
 }
 
 async function mutatePlan(date: string, fn: (p: DayPlan) => void): Promise<Undo> {
-  const before = await ensurePlan(date);
+  const before = await ensurePlan(date, true);
   const snapshot = structuredClone(before);
   const next = structuredClone(before);
   fn(next);
+  delete next.preview;
   await db.plans.put(next);
   return async () => {
     await db.plans.put(snapshot);
@@ -463,9 +481,6 @@ export async function logDose(slot: DoseSlot): Promise<Undo> {
   };
 }
 
-export async function logPercebi(context?: string, alternative?: string): Promise<AppEvent> {
-  return addEvent('percebi', await today(), undefined, { context, alternative });
-}
 
 export async function annotateEvent(id: string, data: Record<string, unknown>) {
   const e = await db.events.get(id);
@@ -647,7 +662,7 @@ export async function removeBlock(date: string, blockId: string): Promise<Undo> 
   };
 }
 
-/** Apagar um registro avulso (água, Tomei, Percebi...). */
+/** Apagar um registro avulso (água, Tomei...). */
 export async function undoEvent(id: string): Promise<Undo> {
   const e = await db.events.get(id);
   await undoEvents([id]);
@@ -708,4 +723,46 @@ export async function logWakeUp(now = Date.now()): Promise<void> {
   const prev = await db.sleep.get(y);
   if (prev && prev.bed && !prev.wake) await db.sleep.put({ ...prev, wake: now });
   else if (!prev) await db.sleep.put({ date: y, wake: now });
+}
+
+/** "Acordei" na tela Hoje: registra o horário real de acordar e fecha a noite anterior. Desfazível. */
+export async function wokeUp(now = Date.now()): Promise<Undo> {
+  const date = await today(now);
+  const prevWake = await db.events.where('date').equals(date).filter((e) => e.type === 'wake' && !e.undone).first();
+  const ev = prevWake ?? (await addEvent('wake', date, undefined, undefined, now));
+  const y = addDays(date, -1);
+  const prevSleep = await db.sleep.get(y);
+  if (prevSleep && prevSleep.bed && !prevSleep.wake) await db.sleep.put({ ...prevSleep, wake: now });
+  else if (!prevSleep) await db.sleep.put({ date: y, wake: now });
+  return async () => {
+    if (!prevWake) await db.events.update(ev.id, { undone: true });
+    if (prevSleep) await db.sleep.put(prevSleep);
+    else await db.sleep.delete(y);
+  };
+}
+
+/** Deixar para outro dia as atividades que ficaram para trás (sem culpa: elas não somem do histórico). */
+export async function letGo(date: string, blockIds: string[]): Promise<Undo> {
+  return mutatePlan(date, (p) => {
+    for (const b of p.blocks) if (blockIds.includes(b.id) && b.status === 'planned') {
+      b.status = 'skipped';
+      b.skipReason = 'outro dia';
+    }
+    p.adjusted = true;
+  });
+}
+
+/** Muda o horário de uma atividade (e, se pedido, a duração). */
+export async function moveBlockTo(date: string, blockId: string, start: string): Promise<Undo> {
+  return updateBlock(date, blockId, { start });
+}
+
+/** Acrescenta (uma vez) os modelos novos que ainda não existem, sem mexer nos que você já editou. */
+export async function upgradeTemplates(): Promise<void> {
+  const s = await getSettings();
+  if (!s || !s.onboarded || (s.templatesV ?? 0) >= 4) return;
+  const have = new Set((await db.templates.toArray()).map((t) => t.name));
+  const add = workTemplates(s.wakeTime, s.sleepTime).filter((t) => !have.has(t.name));
+  if (add.length) await db.templates.bulkPut(add);
+  await db.settings.put({ ...s, templatesV: 4 });
 }

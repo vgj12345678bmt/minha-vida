@@ -27,42 +27,87 @@ export function visibleBlocks(plan: DayPlan): PlanBlock[] {
 
 export const isOpen = (b: PlanBlock) => b.status === 'planned';
 
-export type FocusKind = 'active' | 'paused' | 'now' | 'late' | 'upcoming' | 'ended';
+export type FocusKind = 'active' | 'paused' | 'now' | 'late' | 'upcoming' | 'night' | 'ended';
 
 export interface Focus {
   kind: FocusKind;
   block?: PlanBlock;
   next?: PlanBlock;
+  /** as próximas (até 3) depois da atividade em foco */
+  after: PlanBlock[];
+  /** ficaram para trás há tempo demais para continuar como "agora" (vão para o cartão "Vamos retomar?") */
+  missed: PlanBlock[];
   minutesLate?: number;
   minutesUntil?: number;
 }
 
+/** Quanto tempo depois do horário uma atividade ainda é oferecida como "agora". Depois disso ela fica para trás. */
+export function missedAfter(b: PlanBlock): number {
+  if (b.kind === 'fixed') return b.duration; // compromisso que já acabou não é mais "agora"
+  return Math.max(b.duration + 60, 90);
+}
+
+/** Janela da noite: a partir de 30 min antes de dormir a tela Hoje encerra o dia. */
+export const NIGHT_WINDOW = 30;
+
 /**
- * Decide o que a tela Hoje mostra: só UMA atividade.
- * Prioridade: em andamento > pausada > a primeira pendente cujo horário já chegou > a próxima.
+ * Decide o que a tela Hoje mostra: só UMA atividade, com contexto de horário.
+ * Prioridade: em andamento > pausada > fim do dia (perto de dormir) > banho logo depois de acordar >
+ * a primeira pendente cujo horário chegou e ainda faz sentido > a próxima.
+ * O que ficou muito para trás não vira "agora": vai para `missed` (o cartão "Vamos retomar?").
  * Blocos de sono não viram "atividade atual".
  */
-export function currentFocus(plan: DayPlan, now: number, dayStartHour = 4): Focus {
-  const blocks = visibleBlocks(plan).filter((b) => b.category !== 'sono');
+export function currentFocus(plan: DayPlan, now: number, dayStartHour = 4, wakeTs?: number): Focus {
+  const all = visibleBlocks(plan);
+  const blocks = all.filter((b) => b.category !== 'sono');
   const nm = nowDayMin(now, plan.date, dayStartHour);
-  const active = blocks.find((b) => b.status === 'active');
-  const after = (b?: PlanBlock) => (b ? blocks.filter((x) => isOpen(x) && x.id !== b.id && dayMin(x.start, dayStartHour) >= dayMin(b.start, dayStartHour))[0] : undefined);
-  if (active) return { kind: 'active', block: active, next: after(active) };
-  const paused = blocks.find((b) => b.status === 'paused');
-  if (paused) return { kind: 'paused', block: paused, next: after(paused) };
+  const st = (b: PlanBlock) => dayMin(b.start, dayStartHour);
   const open = blocks.filter(isOpen);
-  const due = open.find((b) => dayMin(b.start, dayStartHour) <= nm);
+  const sleep = all.find((b) => b.category === 'sono');
+  const sleepMin = sleep ? st(sleep) : undefined;
+  const isMissed = (b: PlanBlock) => nm - st(b) > missedAfter(b);
+  const night = sleepMin !== undefined && nm >= sleepMin - NIGHT_WINDOW;
+  const afterOf = (b?: PlanBlock) => open.filter((x) => x.id !== b?.id && !isMissed(x) && (!b || st(x) >= st(b))).slice(0, 3);
+
+  const active = blocks.find((b) => b.status === 'active');
+  if (active) return { kind: 'active', block: active, next: afterOf(active)[0], after: afterOf(active), missed: [] };
+  const paused = blocks.find((b) => b.status === 'paused');
+  if (paused) return { kind: 'paused', block: paused, next: afterOf(paused)[0], after: afterOf(paused), missed: [] };
+
+  if (night) {
+    // perto de dormir: só os cuidados da noite que ainda estão abertos; o que é da manhã não aparece
+    const evening = open.filter((b) => st(b) >= sleepMin! - 4 * 60 && b.kind !== 'fixed' && (b.category === 'autocuidado' || b.category === 'descanso' || st(b) + b.duration > nm - 30));
+    const block = evening[0];
+    return { kind: 'night', block, next: evening[1], after: evening.slice(1, 4), missed: [] };
+  }
+
+  const missed = open.filter(isMissed);
+  const live = open.filter((b) => !isMissed(b));
+
+  // acabou de acordar: a âncora da manhã (banho) vem primeiro, mesmo que o horário já tenha passado
+  if (wakeTs !== undefined && now - wakeTs < 2 * 3600_000) {
+    const anchor = open.find((b) => b.kind === 'anchor' && b.category === 'autocuidado' && st(b) <= nm + 60 && (sleepMin === undefined || st(b) < sleepMin - 240));
+    if (anchor) {
+      // a sequência da manhã (vestir, café...) vem logo depois do banho, não vai para "ficou para trás"
+      const morning = missed.filter((x) => x.id !== anchor.id && (x.kind === 'anchor' || x.essential) && st(x) < st(anchor) + 180);
+      const rest = [...morning, ...open.filter((x) => x.id !== anchor.id && !isMissed(x))].slice(0, 3);
+      return { kind: 'now', block: anchor, next: rest[0], after: rest, missed: missed.filter((x) => x.id !== anchor.id && !morning.includes(x)) };
+    }
+  }
+
+  const due = live.find((b) => st(b) <= nm);
   if (due) {
-    const start = dayMin(due.start, dayStartHour);
-    const late = nm - start;
+    const late = nm - st(due);
     const kind: FocusKind = late > Math.max(due.duration, 15) ? 'late' : 'now';
-    return { kind, block: due, next: open.find((b) => b.id !== due.id), minutesLate: late };
+    const after = afterOf(due);
+    return { kind, block: due, next: after[0], after, missed, minutesLate: late };
   }
-  const upcoming = open[0];
+  const upcoming = live[0];
   if (upcoming) {
-    return { kind: 'upcoming', block: upcoming, next: open[1], minutesUntil: dayMin(upcoming.start, dayStartHour) - nm };
+    const after = afterOf(upcoming);
+    return { kind: 'upcoming', block: upcoming, next: after[0], after, missed, minutesUntil: st(upcoming) - nm };
   }
-  return { kind: 'ended', next: undefined };
+  return { kind: 'ended', after: [], missed };
 }
 
 /** Ponto de partida para a "próxima vaga": depois de blocos fixos e âncoras que já estão no caminho. */
@@ -100,13 +145,17 @@ export function proposeRestart(plan: DayPlan, now: number, dayStartHour = 4): Re
   const futureOpen = open.filter((b) => dayMin(b.start, dayStartHour) >= start);
   const pastOpen = open.filter((b) => dayMin(b.start, dayStartHour) < start);
   // ordem de reencaixe: âncoras/essenciais atrasados primeiro, depois os que já eram futuros (na ordem), depois flexíveis atrasados
+  // à noite (3 h antes de dormir), o que era da manhã/tarde não volta: fica para outro dia
+  const sleepB = plan.blocks.find((b) => b.category === 'sono');
+  const evening = sleepB ? start >= dayMin(sleepB.start, dayStartHour) - 180 : false;
+  const stale = evening ? pastOpen.filter((b) => dayMin(b.start, dayStartHour) < 15 * 60) : [];
   const order = [
-    ...pastOpen.filter((b) => b.kind === 'anchor' || b.essential),
+    ...pastOpen.filter((b) => !stale.includes(b) && (b.kind === 'anchor' || b.essential)),
     ...futureOpen,
-    ...pastOpen.filter((b) => !(b.kind === 'anchor' || b.essential)),
+    ...pastOpen.filter((b) => !stale.includes(b) && !(b.kind === 'anchor' || b.essential)),
   ];
   const draft: DayPlan = { ...plan, blocks: [...keepFixed] };
-  const removed: PlanBlock[] = [];
+  const removed: PlanBlock[] = [...stale];
   let cursor = start;
   for (const b of order) {
     const wanted = Math.max(cursor, futureOpen.includes(b) ? dayMin(b.start, dayStartHour) : cursor);

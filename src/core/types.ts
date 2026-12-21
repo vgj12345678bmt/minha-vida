@@ -44,6 +44,8 @@ export interface TemplateBlock {
   routineId?: string; // sequência guiada (skincare etc.)
   courseId?: string; // curso de estudo vinculado
   fichaId?: string; // ficha de treino vinculada
+  /** acontece DENTRO de outra atividade (ex.: comer durante o plantão): não é conflito */
+  inside?: boolean;
 }
 
 export interface DayTemplate {
@@ -82,6 +84,8 @@ export interface DayPlan {
   adjusted: boolean; // diferente do modelo
   essentialMode: boolean;
   createdAt: number;
+  /** prévia de um dia passado que nunca foi montado: não é guardada e não conta no histórico */
+  preview?: boolean;
 }
 
 export type EventType =
@@ -212,7 +216,10 @@ export interface Settings {
   waterContainers: WaterContainer[];
   defaultWaterId?: string;
   waterGoalMl?: number;
-  percebiAlternatives: string[];
+  /** removido em 21/12 (skin picking saiu do plano); pode existir em dados antigos */
+  percebiAlternatives?: string[];
+  /** versão dos modelos de dia já acrescentados (4 = plantões, pós-plantão etc.) */
+  templatesV?: number;
   name?: string; // como o app te chama (opcional)
   challengesPerDay?: number; // 0 a 3
   challengeAreas?: string[];

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { dayMin, fromMin, longDate } from '../../core/dates';
+import { dayWord, formatMinutes, logicalDate, longDate } from '../../core/dates';
 import { buildIcs } from '../../core/ics';
-import type { DayPlan, Item, Settings } from '../../core/types';
+import type { DayPlan, Item, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { exportAll, markBackupDone } from '../../db/backup';
 import { db } from '../../db/db';
@@ -10,7 +10,11 @@ import { Sheet } from '../components/Sheet';
 import { useUI } from '../ui';
 import { openCalendarFile, shareFile } from '../share';
 
-// Revisão noturna: o dia já vem montado; aqui só se revisa e ajusta.
+/**
+ * Conferir o dia (normalmente amanhã, na revisão da noite). O dia já vem pronto:
+ * um resumo, uma prioridade sugerida, uma pergunta e um botão. Editar é opcional e fica escondido.
+ * Meta: menos de 1 minuto.
+ */
 export function Revisao({ date, settings }: { date: string; settings: Settings }) {
   const ui = useUI();
   const live = useLiveQuery(() => db.plans.get(date), [date]);
@@ -20,90 +24,126 @@ export function Revisao({ date, settings }: { date: string; settings: Settings }
     else A.ensurePlan(date).then(setPlan);
   }, [live, date]);
   const templates = useLiveQuery(() => db.templates.toArray(), [], []);
+  const objectives = useLiveQuery(() => db.objectives.where('state').equals('active').toArray(), [], []);
   const inbox = useLiveQuery(() => db.items.where('state').equals('inbox').count(), [], 0);
   const [sugg, setSugg] = useState<Item | undefined | null>(null);
   const [skipIds, setSkipIds] = useState<string[]>([]);
+  const [diff, setDiff] = useState<'plantao' | 'nada' | null>(null);
+  const [more, setMore] = useState(false);
   useEffect(() => {
     A.suggestPendencia(skipIds).then((i) => setSugg(i));
   }, [skipIds]);
   if (!plan) return null;
-  const hasScheduled = plan.blocks.some((b) => b.itemId && b.status === 'planned');
+
+  const today = logicalDate(Date.now(), settings.dayStartHour);
+  const word = dayWord(date, today); // "amanhã", "hoje" ou "quinta, 24/12"
+  const Word = word.charAt(0).toUpperCase() + word.slice(1);
+  const open = plan.blocks.filter((b) => b.status === 'planned');
+  const first = open.find((b) => b.category !== 'sono');
+  const sleep = plan.blocks.find((b) => b.category === 'sono');
+  const sum = (f: (b: PlanBlock) => boolean) => open.filter(f).reduce((s, b) => s + b.duration, 0);
+  const study = sum((b) => b.category === 'estudo');
+  const leisure = sum((b) => b.category === 'lazer');
+  const train = sum((b) => b.category === 'treino');
+  const work = open.filter((b) => b.category === 'trabalho' && b.kind === 'fixed');
+  const fixed = open.filter((b) => b.kind === 'fixed' && b.category !== 'trabalho' && !b.title.startsWith('Arrumar-se'));
+  const pend = open.filter((b) => b.category === 'pendencia');
+  const hasScheduled = pend.some((b) => b.itemId);
+
+  // prioridade sugerida: próxima ação de um objetivo ativo, senão a pendência sugerida
+  const objSugg = objectives.find((o) => o.nextAction);
+  const prioSugg = plan.priority
+    ? undefined
+    : objSugg
+      ? { text: objSugg.nextAction!, objectiveId: objSugg.id, itemId: undefined, why: `próxima ação de “${objSugg.title}”` }
+      : sugg
+        ? { text: sugg.title, objectiveId: undefined, itemId: sugg.id, why: 'pendência mais antiga em aberto' }
+        : undefined;
+
+  const workTemplates = templates.filter((t) => /plant/i.test(t.name) && !/pós/i.test(t.name));
+  const lowEnergy = templates.find((t) => t.name === 'Pouca energia');
   const backupOld = !settings.lastBackupAt || Date.now() - settings.lastBackupAt > 7 * 86400000;
-  const shown = plan.blocks.filter((b) => b.status === 'planned');
+
+  const confirm = () =>
+    ui.run(async () => {
+      if (prioSugg) await A.setPriority(date, { text: prioSugg.text, objectiveId: prioSugg.objectiveId, itemId: prioSugg.itemId });
+      if (sugg && !hasScheduled && pend.length) await A.scheduleItem(sugg.id, date);
+      await A.markReviewed(date);
+      ui.close();
+    }, word === 'amanhã' ? 'Amanhã está pronto. Boa noite.' : `${Word} está pronto.`);
 
   return (
-    <Sheet full onClose={ui.close} title="Revisar amanhã">
-      <p className="sub" style={{ marginTop: 0 }}>{longDate(date)} · já está montado. Ajuste só o que precisar.</p>
+    <Sheet full onClose={ui.close} title={`Conferir ${word}`}>
+      <p className="sub" style={{ marginTop: 0 }}>{longDate(date)} · {plan.templateName}</p>
 
-      <div className="label" style={{ margin: '14px 0 8px' }}>Tipo de dia</div>
-      <div className="chips">
-        {templates.map((t) => (
-          <button key={t.id} className={`chip${t.id === plan.templateId ? ' on' : ''}`} onClick={() => ui.run(() => A.changeTemplate(date, t.id))}>{t.name}</button>
-        ))}
+      <div className="card soft" style={{ marginTop: 10 }}>
+        <div className="ttl" style={{ marginBottom: 8 }}>Seu dia já está organizado.</div>
+        <ul className="summary">
+          {first && <li><span>{first.start}</span>{first.title}</li>}
+          {work.map((b) => <li key={b.id}><span>{b.start}</span>{b.title} ({formatMinutes(b.duration)})</li>)}
+          {fixed.map((b) => <li key={b.id}><span>{b.start}</span>{b.title}</li>)}
+          {study > 0 && <li><span>·</span>{formatMinutes(study)} de estudo</li>}
+          {train > 0 && <li><span>·</span>Treino, {train} min</li>}
+          {pend.length > 0 && <li><span>·</span>1 pendência</li>}
+          {leisure > 0 && <li><span>·</span>{formatMinutes(leisure)} de lazer</li>}
+          {sleep && <li><span>{sleep.start}</span>Dormir</li>}
+        </ul>
       </div>
 
-      <div className="section"><span className="label">Prioridade</span><button className="link" onClick={() => ui.open({ type: 'priority', date })}>{plan.priority ? 'Trocar' : 'Escolher'}</button></div>
-      <div className="card">{plan.priority?.text ?? <span className="sub">Nenhuma ainda. Uma ação concreta e alcançável.</span>}</div>
+      <div className="section"><span className="label">Prioridade{prioSugg ? ' sugerida' : ''}</span><button className="link" onClick={() => ui.open({ type: 'priority', date })}>Trocar</button></div>
+      <div className="card">
+        {plan.priority ? <b>{plan.priority.text}</b> : prioSugg ? <><b>{prioSugg.text}</b><div className="sub">Por quê: {prioSugg.why}.</div></> : <span className="sub">Nenhuma. Toque em Trocar para escolher, se quiser.</span>}
+      </div>
 
-      {!hasScheduled && sugg !== null && (
+      {pend.length > 0 && !hasScheduled && sugg && (
         <>
-          <div className="section"><span className="label">Pendência sugerida</span></div>
-          {sugg ? (
-            <div className="card">
-              <b>{sugg.title}</b>
-              {sugg.durationMin && <div className="sub">{sugg.durationMin} min</div>}
-              <div className="row" style={{ marginTop: 10 }}>
-                <button className="btn primary small" onClick={() => ui.run(() => A.scheduleItem(sugg.id, date), 'Programada para amanhã')}>Programar</button>
-                <button className="btn small" onClick={() => setSkipIds([...skipIds, sugg.id])}>Outra</button>
-              </div>
-            </div>
-          ) : (
-            <div className="sub">Banco de pendências vazio. Você pode adicionar em Mais › Pendências.</div>
-          )}
+          <div className="section"><span className="label">Pendência sugerida</span><button className="link" onClick={() => setSkipIds([...skipIds, sugg.id])}>Outra</button></div>
+          <div className="card"><b>{sugg.title}</b>{sugg.durationMin ? <div className="sub">{sugg.durationMin} min</div> : null}</div>
         </>
       )}
 
-      <div className="section"><span className="label">Agenda de amanhã</span></div>
-      <div className="list">
-        {shown.map((b) => (
-          <div className="li" key={b.id}>
-            <span className="time">{b.start}</span>
-            <div className="grow">
-              <div style={{ fontWeight: 600 }}>{b.title}</div>
-              {b.kind !== 'fixed' && b.category !== 'sono' && (
-                <div className="row" style={{ marginTop: 6, gap: 6 }}>
-                  <button className="btn small" onClick={() => ui.run(() => A.updateBlock(date, b.id, { start: fromMin(dayMin(b.start, settings.dayStartHour) - 15) }))}>−15</button>
-                  <button className="btn small" onClick={() => ui.run(() => A.updateBlock(date, b.id, { start: fromMin(dayMin(b.start, settings.dayStartHour) + 15) }))}>+15</button>
-                  <button className="btn small" onClick={() => ui.run(() => A.skipBlock(date, b.id, 'revisão'), 'Tirado de amanhã', )}>Tirar</button>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
+      <div className="section"><span className="label">Alguma coisa diferente {word === 'amanhã' ? 'amanhã' : 'nesse dia'}?</span></div>
+      <div className="chips">
+        <button className={`chip${diff === 'plantao' ? ' on' : ''}`} onClick={() => setDiff(diff === 'plantao' ? null : 'plantao')}>Plantão</button>
+        <button className="chip" onClick={() => { ui.close(); ui.openDay(date); }}>Compromisso</button>
+        {lowEnergy && <button className={`chip${plan.templateId === lowEnergy.id ? ' on' : ''}`} onClick={() => ui.run(() => A.changeTemplate(date, lowEnergy.id), 'Dia de pouca energia')}>Pouca energia</button>}
+        <button className={`chip${diff === 'nada' ? ' on' : ''}`} onClick={() => setDiff('nada')}>Nada</button>
+      </div>
+      {diff === 'plantao' && (
+        <div className="chips" style={{ marginTop: 8 }}>
+          {workTemplates.map((t) => (
+            <button key={t.id} className={`chip${t.id === plan.templateId ? ' on' : ''}`} onClick={() => ui.run(() => A.changeTemplate(date, t.id), t.name)}>{t.name}</button>
+          ))}
+        </div>
+      )}
+
+      <button className="btn primary big" style={{ marginTop: 20 }} onClick={confirm}>Confirmar meu dia</button>
+
+      <div className="linkrow" style={{ marginTop: 8 }}>
+        <button className="link" onClick={() => { ui.close(); ui.openDay(date); }}>Ver e editar agenda completa</button>
+        <button className="link" onClick={() => setMore(!more)}>{more ? 'Menos opções' : 'Mais opções'}</button>
       </div>
 
-      {inbox > 0 && (
-        <button className="card" style={{ width: '100%', textAlign: 'left', marginTop: 14 }} onClick={() => { ui.close(); ui.setTab('mais'); sessionStorage.setItem('mv:vidaOpen', 'inbox'); }}>
-          <b>{inbox} {inbox === 1 ? 'captura nova' : 'capturas novas'}</b>
-          <div className="sub">Organizar leva segundos. Pode ficar para depois.</div>
-        </button>
+      {more && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          <span className="label">Tipo de dia</span>
+          <div className="chips">
+            {templates.map((t) => (
+              <button key={t.id} className={`chip${t.id === plan.templateId ? ' on' : ''}`} onClick={() => ui.run(() => A.changeTemplate(date, t.id), t.name)}>{t.name}</button>
+            ))}
+          </div>
+          <button className="btn" onClick={() => openCalendarFile(buildIcs(plan, settings.wakeTime, settings.dayStartHour), `minha-vida-${date}.ics`)}>Alarmes de {word} no Calendário do iPhone</button>
+          <p className="sub">Tocam mesmo sem internet. O iPhone pergunta se quer adicionar.</p>
+          {backupOld && (
+            <button className="btn" onClick={async () => {
+              const f = await exportAll();
+              const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${today}.json`, 'Backup MINHA VIDA');
+              if (ok) { await markBackupDone(); ui.toast('Backup feito'); }
+            }}>Fazer backup (salvar no iCloud Drive)</button>
+          )}
+          {inbox > 0 && <button className="btn" onClick={() => { ui.close(); ui.goPage('inbox'); }}>{inbox} {inbox === 1 ? 'captura para organizar' : 'capturas para organizar'}</button>}
+        </div>
       )}
-
-      <div className="section"><span className="label">Alarmes que tocam sem internet</span></div>
-      <button className="btn" style={{ width: '100%' }} onClick={async () => {
-        openCalendarFile(buildIcs(plan, settings.wakeTime, settings.dayStartHour), `minha-vida-${date}.ics`);
-      }}>Adicionar alarmes de amanhã ao Calendário</button>
-      <p className="sub">O iPhone abre o arquivo e pergunta se quer adicionar ao Calendário. Os avisos usam textos discretos.</p>
-
-      {backupOld && (
-        <button className="btn" style={{ width: '100%', marginTop: 10 }} onClick={async () => {
-          const f = await exportAll();
-          const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${date}.json`, 'Backup MINHA VIDA');
-          if (ok) { await markBackupDone(); ui.toast('Backup feito'); }
-        }}>Fazer backup semanal (salvar no iCloud Drive)</button>
-      )}
-
-      <button className="btn primary big" style={{ marginTop: 20 }} onClick={() => ui.run(async () => { await A.markReviewed(date); ui.close(); }, 'Amanhã está pronto. Boa noite.')}>Está bom</button>
     </Sheet>
   );
 }

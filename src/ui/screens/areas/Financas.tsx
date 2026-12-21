@@ -16,6 +16,12 @@ const parseMoney = (v: string) => {
   const n = Number(v.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
 };
+/** Valor em dinheiro que precisa ser positivo: devolve o erro, ou undefined. */
+const moneyErr = (v: string, label = 'O valor') => {
+  if (!v.trim()) return undefined;
+  if (!/\d/.test(v) || /[a-df-z]/i.test(v.replace(/r\$/i, ''))) return `${label} precisa ser um número, por exemplo 1.250,90.`;
+  return parseMoney(v) <= 0 ? `${label} precisa ser maior que zero.` : undefined;
+};
 const STATUS_LABEL: Record<WorkStatus, string> = { previsto: 'Previsto', confirmado: 'Confirmado', realizado: 'Feito, a receber', recebido: 'Recebido' };
 const NEXT: Record<WorkStatus, WorkStatus | undefined> = { previsto: 'confirmado', confirmado: 'realizado', realizado: 'recebido', recebido: undefined };
 
@@ -85,7 +91,7 @@ function Resumo({ today, fin }: { today: string; fin: Fin }) {
         <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => setReview(true)}>Fazer a revisão semanal</button>
       </div>
       <div>
-        <div className="section"><span className="label">Contas e carteiras</span><button className="link" onClick={() => setAcc({ name: '', balance: 0 })}>+ Conta</button></div>
+        <div className="section"><span className="label">Contas e carteiras</span><button className="link" onClick={() => setAcc({ name: '', balance: 0 })}>+ Adicionar saldo</button></div>
         <div className="list">
           {accounts.map((a) => (
             <button key={a.id} className="li" onClick={() => setAcc(a)}>
@@ -95,7 +101,7 @@ function Resumo({ today, fin }: { today: string; fin: Fin }) {
           ))}
           {!accounts.length && <div className="empty">Ex.: conta corrente, poupança, carteira. Só o saldo, sem extrato.</div>}
         </div>
-        <div className="section"><span className="label">Contas do mês</span><button className="link" onClick={() => setBill({ name: '', amount: 0, group: 'essencial' })}>+ Conta</button></div>
+        <div className="section"><span className="label">Contas do mês</span><button className="link" onClick={() => setBill({ name: '', amount: 0, group: 'essencial' })}>+ Adicionar despesa fixa</button></div>
         <div className="list">
           {bills.filter((b) => b.active).map((b) => {
             const paid = b.paidMonths.includes(month);
@@ -149,14 +155,15 @@ function BillSheet({ b, onClose }: { b: Partial<FinBill>; onClose: () => void })
       <div className="stack">
         <input type="text" placeholder="Nome (ex.: Aluguel)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <div className="grid2">
-          <label className="field"><span>Valor por mês</span><input type="text" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
+          <label className="field"><span>Valor por mês</span><input type="text" inputMode="decimal" className={moneyErr(f.amount) ? 'invalid' : ''} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
           <label className="field"><span>Dia (opcional)</span><input type="number" min={1} max={31} value={f.dueDay} onChange={(e) => setF({ ...f, dueDay: e.target.value })} /></label>
         </div>
         <div className="seg">
           <button className={f.group === 'essencial' ? 'on' : ''} onClick={() => setF({ ...f, group: 'essencial' })}>Essencial</button>
           <button className={f.group === 'conforto' ? 'on' : ''} onClick={() => setF({ ...f, group: 'conforto' })}>Conforto</button>
         </div>
-        <button className="btn primary" disabled={!f.name.trim()} onClick={() => ui.run(async () => {
+        {(moneyErr(f.amount) || (f.dueDay && (Number(f.dueDay) < 1 || Number(f.dueDay) > 31))) && <p className="err">{moneyErr(f.amount) ?? 'O dia precisa ser de 1 a 31.'}</p>}
+        <button className="btn primary" disabled={!f.name.trim() || !f.amount.trim() || !!moneyErr(f.amount) || (!!f.dueDay && (Number(f.dueDay) < 1 || Number(f.dueDay) > 31))} onClick={() => ui.run(async () => {
           const r = await M.put('bills', { ...(b as FinBill), name: f.name.trim(), amount: parseMoney(f.amount), group: f.group, dueDay: f.dueDay ? Number(f.dueDay) : undefined, paidMonths: b.paidMonths ?? [], active: true });
           onClose(); return r.undo;
         }, 'Conta salva')}>Salvar</button>
@@ -391,13 +398,14 @@ function TypeSheet({ t, all, onClose }: { t: Partial<WorkType>; all: WorkType[];
           {(['plantao', 'procedimento', 'outro'] as const).map((k) => <button key={k} className={cur.kind === k ? 'on' : ''} onClick={() => setCur({ ...cur, kind: k })}>{{ plantao: 'Plantão', procedimento: 'Procedimento', outro: 'Outro' }[k]}</button>)}
         </div>
         <div className="grid2">
-          <label className="field"><span>Valor líquido habitual</span><input type="text" inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} /></label>
+          <label className="field"><span>Valor líquido habitual</span><input type="text" inputMode="decimal" className={moneyErr(net) ? 'invalid' : ''} value={net} onChange={(e) => setNet(e.target.value)} /></label>
           <label className="field"><span>Valor bruto (opcional)</span><input type="text" inputMode="decimal" value={cur.gross ?? ''} onChange={(e) => setCur({ ...cur, gross: e.target.value ? parseMoney(e.target.value) : undefined })} /></label>
           <label className="field"><span>Duração (horas)</span><input type="number" inputMode="decimal" value={cur.hours ?? ''} onChange={(e) => setCur({ ...cur, hours: e.target.value ? Number(e.target.value) : undefined })} /></label>
           <label className="field"><span>Local (opcional)</span><input type="text" value={cur.place ?? ''} onChange={(e) => setCur({ ...cur, place: e.target.value })} /></label>
         </div>
+        {moneyErr(net) && <p className="err">{moneyErr(net)}</p>}
         <p className="meta">Mudar o valor habitual não altera registros antigos: cada registro guarda o valor do dia.</p>
-        <button className="btn primary" disabled={!cur.name?.trim() || !net} onClick={() => ui.run(async () => { const r = await M.put('workTypes', { ...cur, name: cur.name!.trim(), net: parseMoney(net) } as WorkType); onClose(); return r.undo; }, 'Tipo salvo')}>Salvar</button>
+        <button className="btn primary" disabled={!cur.name?.trim() || !net || !!moneyErr(net)} onClick={() => ui.run(async () => { const r = await M.put('workTypes', { ...cur, name: cur.name!.trim(), net: parseMoney(net) } as WorkType); onClose(); return r.undo; }, 'Tipo salvo')}>Salvar</button>
         {cur.id && <button className="btn ghost danger" onClick={() => ui.run(async () => { const r = await M.put('workTypes', { ...(cur as WorkType), archived: true }); onClose(); return r.undo; }, 'Tipo arquivado (histórico mantido)')}>Arquivar tipo</button>}
       </div>
     </Sheet>
@@ -533,7 +541,8 @@ function WishSheet({ w, today, fin, onClose }: { w: Partial<Wish>; today: string
   const ui = useUI();
   const [f, setF] = useState<Partial<Wish>>(w);
   const [val, setVal] = useState(w.value ? String(w.value) : '');
-  const value = parseMoney(val);
+  const vErr = moneyErr(val);
+  const value = vErr ? 0 : parseMoney(val);
   const imp = purchaseImpact(value, fin.snap, fin.buckets);
   const eq = equivalents(value, fin.types);
   const save = async (patch: Partial<Wish>, msg: string) =>
@@ -546,7 +555,8 @@ function WishSheet({ w, today, fin, onClose }: { w: Partial<Wish>; today: string
     <Sheet onClose={onClose} title={w.id ? w.title ?? 'Compra' : 'Quero comprar'}>
       <div className="stack">
         <input type="text" placeholder="O quê?" value={f.title ?? ''} onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <label className="field"><span>Valor</span><input type="text" inputMode="decimal" placeholder="R$" value={val} onChange={(e) => setVal(e.target.value)} /></label>
+        <label className="field"><span>Valor</span><input type="text" inputMode="decimal" className={vErr ? 'invalid' : ''} placeholder="R$" value={val} onChange={(e) => setVal(e.target.value)} /></label>
+        {vErr && <p className="err">{vErr}</p>}
         <div className="chips">
           {(Object.keys(WISH_KIND) as Wish['kind'][]).map((k) => <button key={k} className={`chip${f.kind === k ? ' on' : ''}`} onClick={() => setF({ ...f, kind: k })}>{WISH_KIND[k]}</button>)}
         </div>
@@ -568,9 +578,9 @@ function WishSheet({ w, today, fin, onClose }: { w: Partial<Wish>; today: string
           </div>
         )}
         <div className="grid2">
-          <button className="btn" disabled={!f.title?.trim() || !value} onClick={() => save({ decision: 'espera', waitUntil: addDays(today, 7) }, 'Em espera por 7 dias')}>Esperar 7 dias</button>
-          <button className="btn" disabled={!f.title?.trim() || !value} onClick={() => save({ decision: 'pensando' }, 'Guardado')}>Só guardar</button>
-          <button className="btn primary" disabled={!f.title?.trim() || !value} onClick={() => save({ decision: 'comprei' }, 'Registrado: comprei')}>Comprei</button>
+          <button className="btn" disabled={!f.title?.trim() || !(value > 0)} onClick={() => save({ decision: 'espera', waitUntil: addDays(today, 7) }, 'Em espera por 7 dias')}>Esperar 7 dias</button>
+          <button className="btn" disabled={!f.title?.trim() || !(value > 0)} onClick={() => save({ decision: 'pensando' }, 'Guardado')}>Só guardar</button>
+          <button className="btn primary" disabled={!f.title?.trim() || !(value > 0)} onClick={() => save({ decision: 'comprei' }, 'Registrado: comprei')}>Comprei</button>
           <button className="btn" disabled={!f.title?.trim()} onClick={() => save({ decision: 'desisti' }, 'Desisti, sem culpa')}>Desisti</button>
         </div>
         <p className="meta">A decisão é sua. Registrar “comprei” não mexe nos saldos: atualize-os na revisão semanal.</p>

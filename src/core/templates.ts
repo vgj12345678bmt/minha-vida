@@ -73,14 +73,75 @@ export function defaultTemplates(wake: string, sleep: string): DayTemplate[] {
     ['Jantar', '19:30', 45, 'alimentacao', 'flexible', { essential: true }],
     ...evening,
   ]);
-  const plantao = build('Dia de plantão', wake, sleep, [
-    ['Banho e preparar para sair', 0, 40, 'autocuidado', 'anchor', { firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true }],
-    ['Plantão', 60, 720, 'trabalho', 'fixed', { essential: true, timed: true }],
-    ['Jantar', { s: -150 }, 45, 'alimentacao', 'flexible', { essential: true }],
+  return [estudos, academia, fds, pouca, ...workTemplates(wake, sleep)];
+}
+
+/** Modelos de trabalho e de dias diferentes (versão 4). Horários de plantão são exemplos editáveis. */
+export function workTemplates(wake: string, sleep: string): DayTemplate[] {
+  const night: B[] = [
     ['Cuidados da pele da noite', { s: -75 }, 20, 'autocuidado', 'anchor', { firstStep: 'Ir até a pia e separar os produtos.', essential: true, timed: true }],
+    ['Preparar para dormir', { s: -45 }, 30, 'descanso', 'protected', { firstStep: 'Deixar o celular carregando longe da cama.', essential: true }],
     ['Dormir', { s: 0 }, 0, 'sono', 'protected', { essential: true }],
+  ];
+  const diurno = build('Plantão diurno 12 h', wake, sleep, [
+    ['Banho e preparar para sair', '05:45', 45, 'autocuidado', 'anchor', { firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true }],
+    ['Plantão', '07:00', 720, 'trabalho', 'fixed', { essential: true }],
+    ['Comer no plantão', '12:00', 30, 'alimentacao', 'flexible', { essential: true, inside: true, firstStep: 'Pegar a marmita.' }],
+    ['Jantar', '20:00', 45, 'alimentacao', 'flexible', { essential: true }],
+    ...night,
   ]);
-  return [estudos, academia, fds, pouca, plantao];
+  const noturno = build('Plantão noturno 12 h', wake, sleep, [
+    ...morning,
+    ['Almoço', '12:30', 60, 'alimentacao', 'flexible', { essential: true }],
+    ['Cochilo antes do plantão', '14:00', 120, 'descanso', 'protected'],
+    ['Jantar', '17:15', 40, 'alimentacao', 'flexible', { essential: true }],
+    ['Banho e preparar para sair', '18:00', 40, 'autocuidado', 'anchor', { firstStep: 'Separar a roupa e a marmita.', essential: true, timed: true }],
+    ['Plantão', '19:00', 720, 'trabalho', 'fixed', { essential: true }],
+    ['Comer no plantão', '00:30', 30, 'alimentacao', 'flexible', { essential: true, inside: true }],
+  ]);
+  const h24 = build('Plantão 24 h', wake, sleep, [
+    ['Banho e preparar para sair', '05:45', 45, 'autocuidado', 'anchor', { firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true }],
+    ['Plantão', '07:00', 1260, 'trabalho', 'fixed', { essential: true }],
+    ['Comer no plantão', '12:00', 30, 'alimentacao', 'flexible', { essential: true, inside: true }],
+    ['Jantar no plantão', '19:30', 30, 'alimentacao', 'flexible', { essential: true, inside: true }],
+  ]);
+  const pos = build('Pós-plantão', wake, sleep, [
+    ['Dormir depois do plantão', '08:00', 300, 'descanso', 'protected', { essential: true }],
+    ['Banho', '13:00', 25, 'autocuidado', 'anchor', { firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true }],
+    ['Almoço', '13:30', 45, 'alimentacao', 'flexible', { essential: true }],
+    ['Descanso leve', '15:00', 120, 'descanso', 'protected'],
+    ['Jantar', '19:30', 45, 'alimentacao', 'flexible', { essential: true }],
+    ...night,
+  ]);
+  const proced = build('Dia de procedimentos', wake, sleep, [
+    ...morning,
+    ['Procedimentos', 90, 240, 'trabalho', 'fixed', { essential: true }],
+    ['Almoço', '13:30', 60, 'alimentacao', 'flexible', { essential: true }],
+    ['Lazer protegido', '16:00', 90, 'lazer', 'protected', { timed: true }],
+    ['Jantar', '19:30', 45, 'alimentacao', 'flexible', { essential: true }],
+    ...evening,
+  ]);
+  const descanso = build('Dia de descanso', wake, sleep, [
+    ...morning,
+    ['Descanso', 90, 120, 'descanso', 'protected'],
+    ['Almoço', '12:30', 60, 'alimentacao', 'flexible', { essential: true }],
+    ['Lazer protegido', '15:00', 180, 'lazer', 'protected', { timed: true }],
+    ['Jantar', '19:30', 45, 'alimentacao', 'flexible', { essential: true }],
+    ...evening,
+  ]);
+  const cedo = build('Compromisso pela manhã', wake, sleep, [
+    ['Banho da manhã', 0, 25, 'autocuidado', 'anchor', { firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true }],
+    ['Vestir, escovar os dentes e skincare da manhã', 25, 25, 'autocuidado', 'anchor', { firstStep: 'Pegar a roupa e ir até a pia.', essential: true, timed: true }],
+    ['Café da manhã', 50, 20, 'alimentacao', 'flexible', { essential: true }],
+    ['Sair para o compromisso', 70, 30, 'autocuidado', 'fixed', { firstStep: 'Pegar bolsa, chave e documentos.' }],
+    ['Compromisso', 100, 120, 'outro', 'fixed'],
+    ['Almoço', '12:30', 60, 'alimentacao', 'flexible', { essential: true }],
+    ['Estudo efetivo', '14:00', 60, 'estudo', 'flexible', { firstStep: 'Abrir o material.', timed: true }],
+    ['Lazer protegido', '15:30', 90, 'lazer', 'protected', { timed: true }],
+    ['Jantar', '19:30', 45, 'alimentacao', 'flexible', { essential: true }],
+    ...evening,
+  ]);
+  return [diurno, noturno, h24, pos, proced, descanso, cedo];
 }
 
 export function sortBlocks<T extends { start: string }>(blocks: T[], dayStartHour = 4): T[] {

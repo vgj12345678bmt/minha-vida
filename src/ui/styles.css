@@ -251,6 +251,23 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .tile b { font-size: 16px; color: var(--accent); line-height: 1.3; font-weight: 650; }
 .clockrow { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; }
 .clockrow svg { flex-shrink: 0; }
+.clockfacts { display: flex; flex-direction: column; gap: 9px; min-width: 0; flex: 1; }
+.clockfacts > div { border-left: 3px solid var(--accent-soft); padding-left: 10px; }
+.clockfacts > div:first-child { border-left-color: var(--accent); }
+.clockfacts b { display: block; font-size: 15px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.clockfacts span { display: block; font-size: 13px; color: var(--quiet); line-height: 1.3; }
+.after { margin: 14px 2px 4px; display: flex; flex-direction: column; gap: 2px; }
+.after .label { margin-bottom: 4px; }
+.afteritem { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 8px 2px; text-align: left; font: inherit; color: inherit; border-bottom: 1px solid var(--line); }
+.afteritem:last-child { border-bottom: 0; }
+.afteritem i { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
+.afteritem .time { font-size: 14px; color: var(--quiet); width: 44px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.afteritem .grow { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions3 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.actions3 .btn { flex: 1 1 auto; white-space: nowrap; padding: 8px 10px; background: rgba(255,255,255,0.7); }
+.card.retomar { margin-top: 14px; background: #fbf7ee; border-color: #ecdfc6; }
+.btn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.on .meta { color: inherit; opacity: 0.85; }
 .clocklist { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .clocklist > div { display: flex; gap: 8px; align-items: flex-start; }
 .clocklist i { width: 10px; height: 10px; border-radius: 5px; margin-top: 5px; flex-shrink: 0; }
@@ -305,3 +322,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .dashed { width: 100%; background: none; border: 1.5px dashed #b9cbbf; border-radius: 14px; color: var(--accent); font-weight: 650; padding: 12px; font-size: 15px; line-height: 1.3; }
 .grouplabel { display: block; font-size: 11.5px; letter-spacing: 0.08em; font-weight: 650; text-transform: uppercase; line-height: 1.4; margin: 14px 2px 8px; }
 .h2btn { background: none; border: 0; font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--ink); padding: 0; }
+.summary { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.summary li { display: flex; gap: 10px; font-size: 15px; line-height: 1.35; }
+.summary li span { width: 44px; flex-shrink: 0; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.soft.warnline { display: block; width: 100%; text-align: left; border: 0; font: inherit; color: inherit; background: #fbf1e6; margin-bottom: 8px; font-size: 14px; line-height: 1.4; }
+.err { color: #a2512b; font-size: 13.5px; line-height: 1.35; margin: -2px 2px 2px; }
+input.invalid { border-color: #d39a7b; background: #fdf6f1; }
+.soft.warnbox { background: #fbf1e6; }
