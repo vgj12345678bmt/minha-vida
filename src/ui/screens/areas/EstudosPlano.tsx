@@ -167,7 +167,7 @@ export function EstudosPlano({ today }: { today: string }) {
                   <span className="grouplabel">{{ planejar: 'Planejar', aplicar: 'Aplicar ao projeto', executar: 'Codex: enviar, testar e corrigir' }[st]}</span>
                   <span className="meta">{l.length - l.filter(isOpen).length}/{l.length}</span>
                 </div>
-                <StudyList items={next} onOpen={setDetail} date={today} showDate />
+                <StudyList items={next} onOpen={setDetail} date={today} showDate plain />
               </div>
             );
           })}

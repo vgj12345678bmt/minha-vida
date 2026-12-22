@@ -40,6 +40,8 @@ export interface StudyItem {
   stage?: string; // etapa do projeto (enviado, retorno…)
   stageAt?: number;
   skippedOn?: string; // "não fiz" hoje: some do destaque, continua pendente
+  time?: string; // horário escolhido no dia (HH:MM), opcional
+  subsDone?: string[]; // passos/tópicos já marcados
   moves?: StudyMove[];
 }
 
@@ -121,8 +123,61 @@ export function sectionOf(i: StudyItem): 0 | 1 | 2 {
   if (i.kind === 'projeto') return 1;
   return i.priority === 'complementar' ? 2 : 0;
 }
+/** Com horário escolhido vem primeiro, na ordem do horário; depois a ordem do plano. */
 export function dayOrder(a: StudyItem, b: StudyItem) {
-  return sectionOf(a) - sectionOf(b) || a.order - b.order;
+  return (a.time ?? '99').localeCompare(b.time ?? '99') || sectionOf(a) - sectionOf(b) || a.order - b.order;
+}
+
+const sentences = (t: string) =>
+  t
+    .split(/\.\s+/)
+    .map((x) => x.replace(/\.$/, '').trim())
+    .filter(Boolean);
+const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
+/** Nome que diz o que é: tarefas do projeto com o mesmo nome ganham o assunto (ex.: "Documentos: Encaminhamento"). */
+export function taskTitle(i: StudyItem): string {
+  if (i.kind !== 'projeto' || !i.note) return i.title.split(' — ')[0];
+  const first = sentences(i.note)[0] ?? '';
+  if (i.step === 'planejar') {
+    const area = i.title.replace(/^Planejar em /i, '');
+    return `${area}: ${cap(first.replace(/^Planejar (o |a |os |as )?/i, ''))}`;
+  }
+  if (i.step === 'aplicar') {
+    const [area, rest] = i.note.includes(' • ') ? i.note.split(' • ', 2) : ['', i.note];
+    const r = cap(sentences(rest)[0] ?? '');
+    return area ? `${area}: ${r}` : r;
+  }
+  const code = i.title.split(' · ')[0];
+  return `Codex ${code}: ${cap(first)}`;
+}
+
+/** Passos para marcar um a um: frases seguintes da tarefa do projeto, ou os tópicos do tema. */
+export function subtasks(i: StudyItem): string[] {
+  if (i.kind === 'projeto' && i.note) {
+    const body = i.step === 'aplicar' && i.note.includes(' • ') ? i.note.split(' • ', 2)[1] : i.note;
+    const ss = sentences(body);
+    return ss.length > 1 ? ss.slice(1) : [];
+  }
+  return i.topicos ?? [];
+}
+
+/** Marca/desmarca um passo. Não conclui a tarefa sozinho: no máximo fica "parcial". */
+export function toggleSubtask(i: StudyItem, sub: string): Partial<StudyItem> {
+  const subs = subtasks(i);
+  const done = new Set(i.subsDone ?? []);
+  if (done.has(sub)) done.delete(sub);
+  else done.add(sub);
+  const list = subs.filter((x) => done.has(x));
+  if (i.status === 'feito') return { subsDone: list };
+  if (!list.length) return { subsDone: [], status: 'pendente', stoppedAt: undefined, minutesLeft: undefined };
+  const next = subs.find((x) => !done.has(x));
+  return {
+    subsDone: list,
+    status: 'parcial',
+    stoppedAt: next ? `próximo: ${next}` : 'todos os passos marcados',
+    minutesLeft: Math.max(1, Math.round((i.minutes * (subs.length - list.length)) / subs.length)),
+  };
 }
 
 export function itemsOn(items: StudyItem[], date: string) {

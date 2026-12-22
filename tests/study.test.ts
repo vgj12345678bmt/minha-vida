@@ -154,3 +154,30 @@ describe('fechar o dia não empurra o curso inteiro', () => {
     expect(by.Y01.date).toBe('2030-01-03');
   });
 });
+
+describe('nomes e passos das tarefas do projeto', () => {
+  const base = { kind: 'projeto', priority: 'essencial', minutes: 30, order: 1, originalDate: '2030-01-01', date: '2030-01-01', status: 'pendente' } as const;
+  it('tarefas com o mesmo nome ganham o assunto', async () => {
+    const { taskTitle, subtasks, toggleSubtask } = await import('../src/core/study');
+    const p = { ...base, id: 'Z1', step: 'planejar', title: 'Planejar em Área', note: 'Planejar item um. Conferir a parte A. Anotar o que falta.' } as StudyItem;
+    expect(taskTitle(p)).toBe('Área: Item um');
+    expect(subtasks(p)).toEqual(['Conferir a parte A', 'Anotar o que falta']);
+    const r = { ...base, id: 'Z2', step: 'aplicar', title: 'Aplicar', note: 'Assunto • fazer um exemplo. Revisar.' } as StudyItem;
+    expect(taskTitle(r)).toBe('Assunto: Fazer um exemplo');
+    const t = { ...base, id: 'Z3', step: 'executar', title: '1A · Modelo', note: 'Enviar o pedido. Testar a volta.' } as StudyItem;
+    expect(taskTitle(t)).toBe('Codex 1A: Enviar o pedido');
+    const half = toggleSubtask(p, 'Conferir a parte A');
+    expect(half.status).toBe('parcial');
+    expect(half.minutesLeft).toBe(15);
+    const all = toggleSubtask({ ...p, ...half }, 'Anotar o que falta');
+    expect(all.status).toBe('parcial'); // nunca conclui sozinho
+    const none = toggleSubtask({ ...p, ...half }, 'Conferir a parte A');
+    expect(none.status).toBe('pendente');
+  });
+  it('horário ordena o dia', async () => {
+    await S.importStudyFile(file());
+    await S.setTime('V02', '08:00');
+    const all = await db.studyItems.toArray();
+    expect(nextTask(all, '2030-01-01')!.id).toBe('V02');
+  });
+});

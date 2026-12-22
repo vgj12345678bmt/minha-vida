@@ -1,5 +1,5 @@
 // Ações do plano de estudos. Toda escrita devolve um "Desfazer".
-import { closeDay, enforceSequence, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
+import { closeDay, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
 import type { Undo } from './actions';
 import { db } from './db';
 
@@ -66,6 +66,15 @@ export const stoppedHere = (id: string, where: string, minutesLeft: number) =>
 
 /** "Não fiz": continua pendente; só sai do destaque de hoje. */
 export const notToday = (id: string, today: string) => patch(id, { skippedOn: today });
+
+export async function toggleSub(id: string, sub: string): Promise<Undo> {
+  const it = await db.studyItems.get(id);
+  if (!it) throw new Error('Tarefa não encontrada.');
+  return patch(id, toggleSubtask(it, sub));
+}
+
+/** Horário no dia (ex.: um documento de manhã, outro à tarde). Vazio tira o horário. */
+export const setTime = (id: string, time: string) => patch(id, { time: time || undefined });
 
 export const setStage = (id: string, stage: string | undefined) => patch(id, { stage, stageAt: stage ? Date.now() : undefined });
 

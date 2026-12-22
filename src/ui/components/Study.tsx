@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayWord, formatMinutes } from '../../core/dates';
-import { isOpen, itemsOn, leftMin, loadOf, nextTask, shortWhileWaiting, type StudyItem } from '../../core/study';
+import { isOpen, itemsOn, leftMin, loadOf, nextTask, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
 import { db } from '../../db/db';
 import * as S from '../../db/study';
 import { useUI } from '../ui';
@@ -78,12 +78,14 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
           </div>
           <button className="studytitle" onClick={() => setDetail(t)}>
             <span className="meta">{t.id} · {kindLabel(t)}</span>
-            <h2>{t.title.split(' — ')[0]}</h2>
+            <h2>{taskTitle(t)}</h2>
           </button>
           <p>
             {t.status === 'parcial' ? `Retomar de: ${t.stoppedAt ?? 'onde parou'} · faltam ${formatMinutes(leftMin(t))}` : formatMinutes(t.minutes)}
-            {t.kind === 'projeto' && t.note ? ` · ${t.note}` : t.pergunta ? ` · ${t.pergunta}` : ''}
+            {t.time ? ` · às ${t.time}` : ''}
+            {t.kind !== 'projeto' && t.pergunta ? ` · ${t.pergunta}` : ''}
           </p>
+          <Subtasks item={t} />
           {t.kind === 'projeto' && t.step === 'executar' && (
             <div className="chips scroll" style={{ margin: '4px 0 6px' }}>
               {RZ_STAGES.map((s) => (
@@ -94,7 +96,7 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
           {waiting && (
             <button className="card soft tap waitbox" onClick={() => setDetail(waiting)}>
               <span className="label">Enquanto o Codex trabalha</span>
-              <div className="ttl">{waiting.id} · {waiting.title.split(' — ')[0]}</div>
+              <div className="ttl">{waiting.id} · {taskTitle(waiting)}</div>
               <div className="meta">{formatMinutes(leftMin(waiting))}</div>
             </button>
           )}
@@ -127,7 +129,7 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
 }
 
 /** Lista com seções: essencial, projeto, complementares no fim. */
-export function StudyList({ items, onOpen, date, showDate }: { items: StudyItem[]; onOpen: (i: StudyItem) => void; date: string; showDate?: boolean }) {
+export function StudyList({ items, onOpen, date, showDate, plain }: { items: StudyItem[]; onOpen: (i: StudyItem) => void; date: string; showDate?: boolean; plain?: boolean }) {
   const ui = useUI();
   const secs: [string, StudyItem[]][] = [
     ['Essencial', items.filter((i) => i.kind !== 'projeto' && i.priority !== 'complementar')],
@@ -138,7 +140,7 @@ export function StudyList({ items, onOpen, date, showDate }: { items: StudyItem[
     <div className="stack tight">
       {secs.filter(([, l]) => l.length).map(([name, l]) => (
         <div key={name}>
-          <span className="grouplabel">{name}</span>
+          {!plain && <span className="grouplabel">{name}</span>}
           {l.map((i) => (
             <div key={i.id} className={`li studyli${i.status === 'feito' ? ' done' : ''}`}>
               <button
@@ -149,9 +151,10 @@ export function StudyList({ items, onOpen, date, showDate }: { items: StudyItem[
                 {i.status === 'feito' && <IconCheck />}
               </button>
               <button className="grow studyrow" onClick={() => onOpen(i)}>
-                <span className="ttl">{i.title.split(' — ')[0]}</span>
+                <span className="ttl">{i.time ? <b className="studytime">{i.time}</b> : null}{taskTitle(i)}</span>
                 <span className="meta">
                   {i.id} · {formatMinutes(leftMin(i) || i.minutes)}
+                  {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}
                   {i.status === 'parcial' ? ' · parcial' : ''}
                   {showDate ? ` · ${dayWord(i.date, date)}` : ''}
                   {i.date !== i.originalDate ? ' · remarcada' : ''}
@@ -172,7 +175,7 @@ export function StopSheet({ item, onClose }: { item: StudyItem; onClose: () => v
   const [left, setLeft] = useState(item.minutesLeft ?? Math.max(5, Math.round(leftMin(item) / 2 / 5) * 5));
   return (
     <Sheet onClose={onClose} title="Parei aqui">
-      <p className="meta">{item.id} · {item.title.split(' — ')[0]}</p>
+      <p className="meta">{item.id} · {taskTitle(item)}</p>
       <span className="label">Onde parei</span>
       <div className="chips" style={{ margin: '6px 0 8px' }}>
         {STEPS.map((s) => <button key={s} className={`chip${where === s ? ' on' : ''}`} onClick={() => setWhere(s)}>{s}</button>)}
@@ -198,7 +201,7 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
   return (
     <Sheet onClose={onClose} title={item.id} full>
       <span className="meta">{kindLabel(item)}{item.module ? ` · ${item.module}` : ''}{item.cenario ? ` · ${item.cenario}` : ''}</span>
-      <h2 style={{ margin: '6px 0 8px' }}>{item.title}</h2>
+      <h2 style={{ margin: '6px 0 8px' }}>{item.kind === 'projeto' ? taskTitle(item) : item.title}</h2>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <span className={`badge${item.priority === 'complementar' ? ' grey' : ''}`}>{item.priority === 'complementar' ? 'Complementar' : 'Essencial'}</span>
         <span className="badge grey">{formatMinutes(item.minutes)}</span>
@@ -207,13 +210,18 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       {item.stoppedAt && item.status === 'parcial' && <p className="note">Parei em: {item.stoppedAt}</p>}
       {item.objetivo && <><span className="label studylabel">Objetivo</span><p>{item.objetivo}</p></>}
       {item.pergunta && <><span className="label studylabel">Pergunta central</span><p>{item.pergunta}</p></>}
-      {item.topicos?.length ? <><span className="label studylabel">Tópicos</span><p>{item.topicos.join(' · ')}</p></> : null}
+      {subtasks(item).length ? <><span className="label studylabel">{item.kind === 'projeto' ? 'Passos' : 'Tópicos'}</span><Subtasks item={item} /></> : null}
       {item.pratica && <><span className="label studylabel">Prática</span><p>{item.pratica}</p></>}
-      {item.note && <><span className="label studylabel">O que fazer</span><p>{item.note}</p></>}
+      {item.note && <><span className="label studylabel">Texto do plano</span><p className="meta">{item.title} — {item.note}</p></>}
+      <span className="label studylabel">Horário (opcional)</span>
+      <div className="row" style={{ marginTop: 6 }}>
+        <input type="time" style={{ flex: 1 }} value={item.time ?? ''} onChange={(e) => ui.run(() => S.setTime(item.id, e.target.value), e.target.value ? `${item.id} às ${e.target.value}` : 'Horário tirado')} />
+        {item.time && <button className="btn small" onClick={() => ui.run(() => S.setTime(item.id, ''), 'Horário tirado')}>Tirar</button>}
+      </div>
       {rel.length > 0 && (
         <>
           <span className="label studylabel">Também visto em</span>
-          {rel.map((r) => <p key={r.id} className="meta">{r.id} · {r.it!.title.split(' — ')[0]} ({r.kind}{r.it!.status === 'feito' ? ', já feito' : ''})</p>)}
+          {rel.map((r) => <p key={r.id} className="meta">{r.id} · {taskTitle(r.it!)} ({r.kind}{r.it!.status === 'feito' ? ', já feito' : ''})</p>)}
         </>
       )}
       <span className="label studylabel">Data</span>
@@ -235,5 +243,23 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       </div>
       {stop && <StopSheet item={item} onClose={() => setStop(false)} />}
     </Sheet>
+  );
+}
+
+/** Passos/tópicos marcáveis um a um. Marcar todos não conclui a tarefa: você toca em Feito. */
+export function Subtasks({ item }: { item: StudyItem }) {
+  const ui = useUI();
+  const subs = subtasks(item);
+  if (!subs.length) return null;
+  const done = new Set(item.subsDone ?? []);
+  return (
+    <div className="subtasks">
+      {subs.map((x) => (
+        <button key={x} className={`subtask${done.has(x) ? ' on' : ''}`} onClick={() => ui.run(() => S.toggleSub(item.id, x), done.has(x) ? 'Passo desmarcado' : 'Passo marcado')}>
+          <span className={`check${done.has(x) ? ' on' : ''}`}>{done.has(x) && <IconCheck />}</span>
+          <span>{x}</span>
+        </button>
+      ))}
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 // Mapa das metas de estudo: cada meta no centro, as etapas em trilha, com a porcentagem de cada uma.
 import { formatMinutes, daysBetween } from '../../core/dates';
-import { currentCourse, expectedBy, isOpen, isStudy, nextTask, progressOf } from '../../core/study';
+import { currentCourse, expectedBy, isOpen, isStudy, nextTask, progressOf, taskTitle } from '../../core/study';
 import { Ring } from '../screens/areas/EstudosPlano';
 import { useUI } from '../ui';
-import { kindLabel, useStudy } from './Study';
+import { useStudy } from './Study';
 
 function openStudy(view: string, sec: string | null) {
   try {
@@ -99,7 +99,7 @@ export function StudyGoalsMap({ today }: { today: string }) {
               );
             })}
           </div>
-          {nextRz && <p className="meta" style={{ marginBottom: 0 }}>Próximo: {nextRz.id} · {kindLabel(nextRz)} · {nextRz.title}</p>}
+          {nextRz && <p className="meta" style={{ marginBottom: 0 }}>Próximo: {nextRz.id} · {taskTitle(nextRz)}</p>}
         </div>
       )}
     </div>

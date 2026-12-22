@@ -113,7 +113,7 @@ export function DayTimeline({ plan, dayStartHour, now, isToday }: { plan: DayPla
         const nm = nowDayMin(now, plan.date, dayStartHour);
         return nm >= from && nm <= to ? <div className="now" style={{ top: y(nm) }} aria-hidden="true" /> : null;
       })()}
-      {drag && <div className="ghost" style={{ top: y(drag.s0) + 1, height: Math.max(drag.d0 * PX - 2, 24), left: LEFT + 6, right: 2 }} />}
+      {drag && <div className="dragghost" style={{ top: y(drag.s0) + 1, height: Math.max(drag.d0 * PX - 2, 24), left: LEFT + 6, right: 2 }} />}
       {shown.map((b) => {
         const isDrag = drag?.id === b.id;
         const s = isDrag ? drag.s : dayMin(b.start, dayStartHour);

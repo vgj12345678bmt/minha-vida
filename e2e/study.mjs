@@ -12,7 +12,9 @@ function synthetic() {
   const add = (p) => items.push({ title: `Tema ${p.id} — Pergunta de exemplo?`, minutes: 30, kind: 'avulso', priority: 'essencial', order: ++order, ...p });
   for (let k = 1; k <= 3; k++) add({ id: `C1-0${k}`, date: '2026-12-21', kind: 'aula', course: 'Curso Um', seq: k, minutes: 25, pergunta: 'O que muda?' });
   add({ id: 'AV-01', date: '2026-12-21', group: 'Grupo A', cenario: 'Ambulatório', minutes: 20, topicos: ['Tópico 1', 'Tópico 2'] });
-  add({ id: 'PX01', date: '2026-12-21', kind: 'projeto', step: 'executar', minutes: 15, title: 'Etapa de exemplo', note: 'Conferir a entrega.' });
+  add({ id: 'PX01', date: '2026-12-21', kind: 'projeto', step: 'executar', minutes: 15, title: '1A · Modelo', note: 'Conferir a entrega.' });
+  add({ id: 'PP01', date: '2026-12-21', kind: 'projeto', step: 'planejar', minutes: 20, title: 'Planejar em Papéis', note: 'Planejar o primeiro papel. Conferir a parte A. Anotar o que falta.' });
+  add({ id: 'PP02', date: '2026-12-22', kind: 'projeto', step: 'planejar', minutes: 20, title: 'Planejar em Papéis', note: 'Planejar o segundo papel. Revisar.' });
   add({ id: 'AV-02', date: '2026-12-21', group: 'Grupo B', priority: 'complementar' });
   add({ id: 'C1-04', date: '2026-12-22', kind: 'aula', course: 'Curso Um', seq: 4 });
   add({ id: 'C2-01', date: '2026-12-23', kind: 'aula', course: 'Curso Dois', seq: 1, priority: 'complementar' });
@@ -47,7 +49,7 @@ async function run(name, ctxOpts, time) {
   if (!FILE) {
     await step('reimportar não duplica', async () => {
       await page.locator('input[type=file][accept*=json]').setInputFiles({ name: 'plano.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(synthetic())) });
-      await page.getByText(/8 temas e 1 tarefas/).waitFor();
+      await page.getByText(/8 temas e 3 tarefas/).waitFor();
     });
     await step('filtros e classificação', async () => {
       await page.getByRole('button', { name: 'Avulsos', exact: true }).click();
@@ -84,9 +86,19 @@ async function run(name, ctxOpts, time) {
     await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
     await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
     await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
-    await page.locator('.studyfocus h2', { hasText: 'Etapa de exemplo' }).waitFor();
+    await page.locator('.studyfocus h2', { hasText: 'Codex 1A: Conferir a entrega' }).waitFor();
     await page.getByRole('button', { name: 'Enviei ao Codex' }).click();
     await page.getByText('Enquanto o Codex trabalha').waitFor();
+  });
+  await step('projeto: nome com assunto, passos marcáveis e horário', async () => {
+    await page.getByRole('button', { name: /Ver o resto do dia/ }).click();
+    await page.locator('.studyrow', { hasText: 'Papéis: Primeiro papel' }).click();
+    await page.getByRole('button', { name: 'Conferir a parte A' }).click();
+    await page.getByText(/Parcial · faltam 10 min/).waitFor();
+    await page.locator('.sheet input[type=time]').fill('15:30');
+    await page.getByText(/PP01 às 15:30/).waitFor();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).last().click();
+    await page.getByRole('button', { name: /Recolher o resto do dia/ }).click();
   });
   await step('resto do dia recolhido e detalhe do tema', async () => {
     await page.getByRole('button', { name: /Ver o resto do dia/ }).click();
