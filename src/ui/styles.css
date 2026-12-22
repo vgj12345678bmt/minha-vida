@@ -370,3 +370,5 @@ input.invalid { border-color: #d39a7b; background: #fdf6f1; }
 .subtask.on span:last-child { color: var(--quiet); text-decoration: line-through; }
 .studytime { font-variant-numeric: tabular-nums; margin-right: 8px; color: var(--accent); }
 .studyrow .ttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* faixa da hora e bateria: o conteúdo rolado não passa por baixo delas */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 15; pointer-events: none; }
