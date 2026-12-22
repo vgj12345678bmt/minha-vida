@@ -5,6 +5,7 @@ const shots = process.env.SHOTS ?? '/tmp/shots';
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
 const page = await ctx.newPage();
+page.setDefaultTimeout(Number(process.env.TMO ?? 8000));
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -18,25 +19,28 @@ await step('onboarding', async () => {
   await page.getByPlaceholder('Nome').fill('Remédio A');
   await page.getByPlaceholder('08:00, 20:00').fill('08:00');
   await page.getByRole('button', { name: 'Começar' }).click();
-  await page.getByRole('button', { name: 'Acordei' }).waitFor();
+  await page.getByRole('button', { name: 'Levantei' }).waitFor();
+  await page.getByText('Estar pronto não é').waitFor();
 });
 await page.screenshot({ path: `${shots}/0-acordei.png` });
-await step('Acordei leva ao banho', async () => {
-  await page.getByRole('button', { name: 'Acordei' }).click();
-  await page.getByText(/Acordou às/).waitFor();
-  await page.locator('.focus h2', { hasText: 'Banho da manhã' }).waitFor();
-  await page.getByText('Depois', { exact: true }).waitFor();
+await step('Levantei leva ao banho', async () => {
+  await page.getByRole('button', { name: 'Levantei' }).click();
+  await page.getByText(/Acordou às \d{1,2}:\d\d/).waitFor();
+  await page.locator('.nowcard h2', { hasText: 'Banho da manhã' }).waitFor();
+  await page.getByText('Próximo degrau').waitFor();
 });
 await page.screenshot({ path: `${shots}/1-hoje.png` });
-await step('Tomei aparece e registra', async () => {
-  await page.getByRole('button', { name: /Tomei/ }).click();
-  await page.getByText(/Registrado: Remédio A/).waitFor();
-});
-await step('água: primeira vez pergunta o volume', async () => {
-  await page.getByRole('button', { name: /^Água/ }).click();
+await step('Ver o dia inteiro: remédio e água', async () => {
+  await page.getByRole('button', { name: 'Ver o dia inteiro' }).click();
+  await page.getByText('Manhã', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Tomei Remédio A' }).click();
+  await page.getByText(/Registrado: Remédio A \(8:00\)/).waitFor();
+  await page.locator('.watercard').getByRole('button', { name: /^\+ 1/ }).click();
   await page.getByRole('button', { name: '500 ml' }).click();
   await page.getByRole('button', { name: 'Salvar e registrar' }).click();
   await page.getByText(/\+500 ml/).first().waitFor();
+  await page.screenshot({ path: `${shots}/1c-dia.png` });
+  await page.getByRole('button', { name: 'Fechar', exact: true }).first().click();
 });
 await page.screenshot({ path: `${shots}/1-hoje.png` });
 await step('Comecei por engano: Desfazer no aviso', async () => {
@@ -65,7 +69,7 @@ await step('Concluí', async () => {
 });
 await step('captura rápida', async () => {
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-  await page.getByRole('button', { name: 'Guardar pensamento ou registro' }).click();
+  await page.getByRole('button', { name: 'Tirar da cabeça' }).click();
   await page.locator('textarea').fill('Comprar lentes de contato');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.getByText('Guardado na caixa de entrada').waitFor();
@@ -88,19 +92,21 @@ await step('Recomeçar meu dia às 16h', async () => {
 });
 await page.screenshot({ path: `${shots}/3-recomecar.png` });
 await step('Mudar horário: atalho +30 min, sem ir para a agenda', async () => {
-  await page.locator('.focus').getByRole('button', { name: 'Mudar horário' }).click();
+  await page.locator('.nowcard').getByRole('button', { name: 'Mudar horário' }).click();
   await page.getByText('Quando você quer fazer isso?').waitFor();
   await page.getByRole('button', { name: /^\+30 min/ }).click();
-  await page.getByRole('button', { name: /^Mudar para \d\d:\d\d$/ }).click();
-  await page.locator('.focus').waitFor();
+  await page.getByRole('button', { name: /^Mudar para \d{1,2}:\d\d$/ }).click();
+  await page.locator('.nowcard').waitFor();
 });
 await step('Já fiz', async () => {
   await page.waitForTimeout(300);
-  await page.locator('.focus').getByRole('button', { name: /^(Já fiz|Feito)$/ }).last().click();
+  await page.locator('.nowcard').getByRole('button', { name: /^(Já fiz|Feito)$/ }).last().click();
   await page.locator('.toast', { hasText: /Registrado como feito|Feito:/ }).waitFor();
 });
 await step('Semana: linha do dia, Estou atrasada, compromisso com cadeado', async () => {
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await page.locator('.wday.on .band i').first().waitFor();
+  await page.getByRole('button', { name: 'Reorganizar este dia' }).click();
   await page.locator('.dayline .blk').first().waitFor();
   await page.screenshot({ path: `${shots}/6-semana.png`, fullPage: true });
   await page.getByRole('button', { name: 'Estou atrasada' }).click();
@@ -113,15 +119,15 @@ await step('Semana: linha do dia, Estou atrasada, compromisso com cadeado', asyn
   await page.locator('.stepper button').last().click();
   await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
   await page.getByText('Arrumar-se e sair · Consulta dermatologista').waitFor();
-  await page.getByRole('button', { name: /^\d\d:\d\d Consulta dermatologista, horário fixo$/ }).waitFor();
-  await page.getByRole('button', { name: 'Ver mês' }).click();
+  await page.getByRole('button', { name: /^\d{1,2}:\d\d Consulta dermatologista, horário fixo$/ }).waitFor();
+  await page.getByRole('button', { name: 'Mês', exact: true }).click();
   await page.getByRole('button', { name: 'Ver semana' }).click();
 });
 await step('Revisão noturna', async () => {
   await page.clock.setFixedTime(new Date('2026-12-21T21:40:00-04:00'));
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.reload();
-  await page.locator('.focus').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
+  await page.locator('.nowcard').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
   await page.getByText('Seu amanhã já está pronto').click();
   await page.getByText('Seu dia já está organizado.').waitFor();
   await page.screenshot({ path: `${shots}/4-revisao.png`, fullPage: true });
@@ -232,7 +238,7 @@ await step('backup exporta arquivo', async () => {
   await page.getByRole('button', { name: /^Ajustes/ }).click();
   await page.getByRole('button', { name: 'Tempo real' }).waitFor();
   await page.screenshot({ path: `${shots}/10-tempo.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Dados e backup' }).click();
+  await page.getByRole('button', { name: 'Cópia de segurança' }).click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Fazer backup agora' }).click()]);
   const path = await dl.path();
   const fs = await import('node:fs');
@@ -251,10 +257,11 @@ await step('layout de Mac', async () => {
   await p2.goto(URL);
   await p2.getByText('Que horas você quer acordar?').waitFor();
   await p2.getByRole('button', { name: 'Começar' }).click();
-  await p2.getByRole('button', { name: 'Acordei' }).click();
-  await p2.locator('.focus h2', { hasText: 'Banho da manhã' }).waitFor();
+  await p2.getByRole('button', { name: 'Levantei' }).click();
+  await p2.locator('.nowcard h2').first().waitFor();
   await p2.screenshot({ path: `${shots}/mac-hoje.png` });
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
+  await p2.getByRole('button', { name: 'Reorganizar este dia' }).click();
   const blk = p2.locator('.dayline .blk:not(.done)').nth(3);
   const box = await blk.boundingBox();
   await p2.mouse.move(box.x + 60, box.y + 8);

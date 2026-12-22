@@ -209,6 +209,10 @@ export interface Settings {
   id: 'main';
   onboarded: boolean;
   wakeTime: string;
+  /** frases: as que ela tirou, as dela e as já vistas nesta volta */
+  phrases?: import('./phrases').PhraseState;
+  /** nome do destino da rua em Objetivos; vem só do arquivo privado */
+  hospital?: string;
   sleepTime: string;
   dayStartHour: number; // o dia do app vira neste horário (padrão 4h)
   weekdayTemplate: Record<number, string>; // 0=domingo

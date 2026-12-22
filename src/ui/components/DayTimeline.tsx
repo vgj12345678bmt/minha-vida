@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { dayMin, fromMin, nowDayMin } from '../../core/dates';
+import { dayMin, fromMin, nowDayMin, h12, t12 } from '../../core/dates';
 import type { DayPlan, PlanBlock } from '../../core/types';
 import * as A from '../../db/actions';
 import { CAT_COLOR, CAT_SOFT } from '../colors';
@@ -106,7 +106,7 @@ export function DayTimeline({ plan, dayStartHour, now, isToday }: { plan: DayPla
     <div className="dayline" style={{ height: y(to) + 16 }}>
       {Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60).map((m) => (
         <div key={m} className="hr" style={{ top: y(m) }}>
-          <span>{fromMin(m)}</span>
+          <span>{t12(m)}</span>
         </div>
       ))}
       {isToday && (() => {
@@ -129,7 +129,7 @@ export function DayTimeline({ plan, dayStartHour, now, isToday }: { plan: DayPla
             key={b.id}
             className={`blk${done ? ' done' : ''}${isDrag ? ' drag' : ''}`}
             style={{ top: y(s) + 1, height: h, left: isDrag ? LEFT : left, width: isDrag ? `calc(100% - ${LEFT}px)` : width, background: CAT_SOFT[b.category], color: '#2e3a35', boxShadow: `inset 3px 0 0 ${CAT_COLOR[b.category]}` }}
-            aria-label={`${b.start} ${b.title}${lockedOf(b) ? ', horário fixo' : ''}`}
+            aria-label={`${h12(b.start)} ${b.title}${lockedOf(b) ? ', horário fixo' : ''}`}
             onClick={() => {
               if (moved.current) {
                 moved.current = false;
@@ -181,7 +181,7 @@ export function DayTimeline({ plan, dayStartHour, now, isToday }: { plan: DayPla
             }}
             onContextMenu={(e) => e.preventDefault()}
           >
-            <span className="t">{fromMin(s)}</span>
+            <span className="t">{t12(s)}</span>
             <span className="n">{b.title}</span>
             {lockedOf(b) && b.category !== 'sono' && <span className="lk"><IconLock /></span>}
             {can && dur >= 30 && (

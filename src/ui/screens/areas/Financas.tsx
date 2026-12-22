@@ -2,7 +2,7 @@
 // O app não movimenta dinheiro, não integra banco e não proíbe compras: só mostra o impacto.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, longDate } from '../../../core/dates';
+import { addDays, longDate, h12 } from '../../../core/dates';
 import { brl, bucketProgress, equivalents, incomeGoal, logValue, monthOf, purchaseImpact, SCENARIO_LABEL, snapshot, type Scenario } from '../../../core/finance';
 import type { FinAccount, FinBill, FinBucket, Wish, WorkLog, WorkStatus, WorkType } from '../../../core/types';
 import { db } from '../../../db/db';
@@ -43,7 +43,7 @@ export function FinancasPage({ today }: { today: string }) {
   const fin = useFin(today);
   return (
     <div>
-      <PageHead title="Financeiro" sub="Consciente, uma vez por semana" />
+      <PageHead title="Dinheiro" sub="Consciente, uma vez por semana" />
       <div className="seg" style={{ marginBottom: 16 }}>
         {(['resumo', 'renda', 'metas', 'compras'] as const).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ resumo: 'Resumo', renda: 'Renda', metas: 'Metas', compras: 'Compras' }[t]}</button>
@@ -373,7 +373,7 @@ function WorkRow({ l, today }: { l: WorkLog; today: string }) {
     <div className="li">
       <div className="grow">
         <div className="ttl">{l.qty}× {l.name}</div>
-        <div className="meta">{longDate(l.date)}{l.start ? ` · ${l.start}` : ''} · {STATUS_LABEL[l.status]}</div>
+        <div className="meta">{longDate(l.date)}{l.start ? ` · ${h12(l.start)}` : ''} · {STATUS_LABEL[l.status]}</div>
       </div>
       <b className="num">{brl(logValue(l))}</b>
       {next && <button className="btn small" onClick={() => ui.run(() => M.setWorkStatus(l.id, next, today), STATUS_LABEL[next])}>{next === 'confirmado' ? 'Confirmar' : next === 'realizado' ? 'Fiz' : 'Recebi'}</button>}

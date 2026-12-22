@@ -1,4 +1,5 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
+import { StudyCard } from '../../components/Study';
 import { useMemo, useRef, useState } from 'react';
 import { dayWord, formatMinutes, weekdayName } from '../../../core/dates';
 import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, type StudyItem } from '../../../core/study';
@@ -103,8 +104,15 @@ export function EstudosPlano({ today }: { today: string }) {
         ? meta.groups.map((g) => [g, study.filter((i) => i.kind === 'avulso' && i.group === g).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)])
         : [];
 
+  const books = [
+    ...meta.courses.map((c) => ({ key: c, name: c, list: study.filter((i) => i.course === c), view: 'cursos' as View })),
+    { key: '__avulsos', name: 'Temas avulsos', list: study.filter((i) => i.kind === 'avulso'), view: 'avulsos' as View },
+  ].filter((b) => b.list.length);
+
   return (
     <div className="stack">
+      <Bookshelf books={books.map((b) => ({ key: b.key, name: b.name, pct: progressOf(b.list).pct }))} onOpen={(k) => { const b = books.find((x) => x.key === k)!; setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }} />
+      <StudyCard date={today} />
       <div className="card">
         <div className="studyhead">
           <Ring pct={p.pct} />
@@ -121,7 +129,7 @@ export function EstudosPlano({ today }: { today: string }) {
         </div>
       </div>
 
-      <div className="seg" role="tablist">
+      <div className="seg" role="tablist" id="study-sections">
         {(['cursos', 'avulsos', 'projeto', 'dias'] as View[]).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ cursos: 'Cursos', avulsos: 'Avulsos', projeto: 'Projeto', dias: 'Dias' }[v]}</button>
         ))}
@@ -199,6 +207,33 @@ export function EstudosPlano({ today }: { today: string }) {
       )}
       <p className="meta" style={{ textAlign: 'center' }}>Plano importado em {fmt(new Date(meta.importedAt).toISOString().slice(0, 10))} · {dayWord(today, today)}</p>
       {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={today} onClose={() => setDetail(null)} />}
+    </div>
+  );
+}
+
+const BOOK = ['#E4C178', '#8FB8D8', '#9CC7AE', '#F2B9A0', '#D7A98A', '#A9C4E0', '#B5D6BF', '#E6CF8E', '#E3B9C2', '#C4CFA6', '#D8C3A5'];
+
+/** Estante: cada livro é um curso e enche, na própria cor, conforme ela estuda. */
+export function Bookshelf({ books, onOpen }: { books: { key: string; name: string; pct: number }[]; onOpen: (k: string) => void }) {
+  const tall = [100, 82, 96, 88, 92, 84, 98, 86, 94, 80, 90];
+  return (
+    <div className="shelfcard">
+      <div className="shelf" role="list">
+        {books.map((b, i) => {
+          const c = BOOK[i % BOOK.length];
+          return (
+            <button key={b.key} role="listitem" className="book" style={{ height: `${tall[i % tall.length]}%` }} onClick={() => onOpen(b.key)} aria-label={`${b.name}: ${b.pct}% feito`}>
+              <span className="cover" style={{ background: `color-mix(in srgb, ${c} 26%, #fff)` }}>
+                <span className="fill" style={{ height: `${b.pct}%`, background: c }} />
+                <span className="bands"><i /><i /></span>
+                <span className="spine">{b.name}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="shelfboard" />
+      <div className="pcts">{books.map((b) => <span key={b.key}>{b.pct}%</span>)}</div>
     </div>
   );
 }

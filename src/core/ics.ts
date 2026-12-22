@@ -1,3 +1,4 @@
+import { h12 } from './dates';
 import { addDays, dayMin, pad, parseYmd } from './dates';
 import type { DayPlan, PlanBlock } from './types';
 
@@ -19,7 +20,7 @@ export function alarmBlocks(plan: DayPlan): PlanBlock[] {
 
 /** Texto discreto para a tela bloqueada: cuidados de saúde aparecem só como "Autocuidado". */
 export function neutralTitle(b: PlanBlock): string {
-  if (b.category === 'autocuidado' && !/^banho/i.test(b.title)) return `Autocuidado · ${b.start}`;
+  if (b.category === 'autocuidado' && !/^banho/i.test(b.title)) return `Autocuidado · ${h12(b.start)}`;
   return b.title;
 }
 

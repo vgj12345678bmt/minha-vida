@@ -2,7 +2,7 @@
 // Nada de metas corporais automáticas, classificações ou dietas: só registro simples e histórico.
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, longDate } from '../../../core/dates';
+import { addDays, longDate, h12, clock12 } from '../../../core/dates';
 import { newId } from '../../../core/ids';
 import type { Exercise, Ficha, MealFav, Settings, WorkoutSet } from '../../../core/types';
 import * as A from '../../../db/actions';
@@ -20,7 +20,7 @@ export function SaudePage({ settings, today }: { settings: Settings; today: stri
   const [tab, setTab] = usePersistent<'treino' | 'cardio' | 'medidas'>('healthTab', 'treino');
   return (
     <div>
-      <PageHead title="Saúde e treino" sub="Registrar só o necessário" />
+      <PageHead title="Treino e corpo" sub="Registrar só o necessário" />
       <div className="seg" style={{ marginBottom: 16 }}>
         <button className={tab === 'treino' ? 'on' : ''} onClick={() => setTab('treino')}>Musculação</button>
         <button className={tab === 'cardio' ? 'on' : ''} onClick={() => setTab('cardio')}>Cardio</button>
@@ -136,7 +136,7 @@ export function TreinoRun({ date, blockId, fichaId }: { date: string; blockId?: 
         <PageHead title="Treino" back="saude" />
         <div className="stack">
           {fichas.map((f) => <button key={f.id} className="card tap" onClick={() => setFid(f.id)}><div className="ttl">{f.name}</div><div className="meta">{f.exercises.length} exercícios</div></button>)}
-          {!fichas.length && <div className="empty">Nenhuma ficha cadastrada. Cadastre em Mais › Saúde e treino.</div>}
+          {!fichas.length && <div className="empty">Nenhuma ficha cadastrada. Cadastre em Mais › Treino e corpo.</div>}
         </div>
       </div>
     );
@@ -334,7 +334,7 @@ export function AlimentacaoPage({ settings, today }: { settings: Settings; today
   const [tab, setTab] = usePersistent<'refeicoes' | 'agua' | 'sono'>('foodTab', 'refeicoes');
   return (
     <div>
-      <PageHead title="Alimentação e sono" sub="Favoritos em um toque" />
+      <PageHead title="Comida, água e sono" sub="Favoritos em um toque" />
       <div className="seg" style={{ marginBottom: 16 }}>
         <button className={tab === 'refeicoes' ? 'on' : ''} onClick={() => setTab('refeicoes')}>Refeições</button>
         <button className={tab === 'agua' ? 'on' : ''} onClick={() => setTab('agua')}>Água</button>
@@ -377,7 +377,7 @@ function Refeicoes({ today }: { today: string }) {
         <div className="list">
           {logs.sort((a, b) => a.ts - b.ts).map((l) => (
             <div key={l.id} className="li">
-              <div className="grow"><div className="ttl">{l.text}</div><div className="meta">{l.meal} · {new Date(l.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></div>
+              <div className="grow"><div className="ttl">{l.text}</div><div className="meta">{l.meal} · {clock12(l.ts)}</div></div>
               <button className="link" onClick={() => ui.run(() => M.remove('meals', l.id), 'Apagado')}>Apagar</button>
             </div>
           ))}
@@ -413,7 +413,7 @@ function Sono({ settings, today }: { settings: Settings; today: string }) {
   const [wake, setWake] = useState('');
   const [rested, setRested] = useState<1 | 2 | 3>();
   const y = addDays(today, -1);
-  const hh = (ts?: number) => (ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '–');
+  const hh = clock12;
   const dur = (a?: number, b?: number) => (a && b && b > a ? `${Math.floor((b - a) / 3600000)} h ${Math.round(((b - a) % 3600000) / 60000)} min` : '–');
   const withDur = logs.filter((l) => l.bed && l.wake && l.wake > l.bed);
   const avg = withDur.length ? withDur.reduce((s, l) => s + (l.wake! - l.bed!), 0) / withDur.length : undefined;
@@ -423,7 +423,7 @@ function Sono({ settings, today }: { settings: Settings; today: string }) {
       <div>
         <div className="card soft" style={{ marginBottom: 14 }}>
           <span className="label">Planejado</span>
-          <div className="ttl" style={{ marginTop: 4 }}>Dormir às {settings.sleepTime} · acordar às {settings.wakeTime}</div>
+          <div className="ttl" style={{ marginTop: 4 }}>Dormir às {h12(settings.sleepTime)} · acordar às {h12(settings.wakeTime)}</div>
           {avg && <div className="meta" style={{ marginTop: 4 }}>Média real das últimas noites registradas: {dur(0, avg)}</div>}
         </div>
         <div className="grid2" style={{ marginBottom: 12 }}>

@@ -2,14 +2,15 @@ import { lowerFirst } from '../../core/text';
 import { StudyCard } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayMin, formatMinutes, fromMin, longDate, nowDayMin, toMin } from '../../core/dates';
-import { currentFocus, dueDose, visibleBlocks, waterToday, type Focus } from '../../core/plan';
-import type { Appt, DayPlan, PlanBlock, Settings } from '../../core/types';
+import { addDays, dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
+import { currentFocus, dueDose, visibleBlocks, type Focus } from '../../core/plan';
+import type { DayPlan, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
-import { useDayEvents, useNow } from '../hooks';
+import { useDayEvents, useNow, usePersistent } from '../hooks';
+import { DayClock, freeMinutes, hoursText, LineBar, Stairs } from '../components/Book';
+import { DaySheet } from '../components/DaySheet';
 import { useUI } from '../ui';
-import { CAT_COLOR } from '../colors';
 import { Fazendo } from './Piloto';
 
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -28,6 +29,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const appts = useLiveQuery(() => db.appts.where('date').equals(date).toArray(), [date], []);
   const tomorrow = addDays(date, 1);
   const tomorrowPlan = useLiveQuery(() => db.plans.get(tomorrow), [tomorrow]);
+  const [showDay, setShowDay] = usePersistent('hoje:dia', false);
 
   if (!plan) return <div className="empty">Carregando…</div>;
 
@@ -36,8 +38,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   if ((f.kind === 'active' || f.kind === 'paused') && f.block) return <Fazendo settings={settings} date={date} />;
 
   const dose = dueDose(meds, events, date, now, settings.dayStartHour);
-  const water = waterToday(events, date);
-  const defaultWater = settings.waterContainers.find((c) => c.id === settings.defaultWaterId) ?? settings.waterContainers[0];
   const nm = nowDayMin(now, date, settings.dayStartHour);
   const reviewDue = nm >= dayMin(settings.reviewTime, settings.dayStartHour) && !tomorrowPlan?.reviewed;
   const hour = new Date(now).getHours();
@@ -51,72 +51,66 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
     }, `Começou: ${b.title}`);
 
   const greet = hour < 12 && hour >= 4 ? 'Bom dia' : hour < 18 && hour >= 12 ? 'Boa tarde' : 'Boa noite';
-  const waterGoal = settings.waterGoalMl ?? 2000;
-  const litros = (ml: number) => (ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const backupOld = !settings.lastBackupAt || now - settings.lastBackupAt > 7 * 86400_000;
   const usedFor3Days = events.length > 0;
 
+  const st = (b: PlanBlock) => dayMin(b.start, settings.dayStartHour);
+  const cands = [f.block, ...f.after].filter((b): b is PlanBlock => !!b && b.status === 'planned' && b.category !== 'sono');
+  let nextB: PlanBlock | undefined = needsWake ? cands.find((b) => !/acordar|levantar/i.test(b.title)) : f.after.find((b) => b.status === 'planned' && b.category !== 'sono');
+  if (!needsWake && !f.block) nextB = undefined;
+  const doseAt = dose ? dayMin(dose.time, settings.dayStartHour) : undefined;
+  const doseFirst = dose && (!nextB || doseAt! <= st(nextB));
+  const sleepB = plan.blocks.find((b) => b.category === 'sono');
+  const next = doseFirst
+    ? { title: 'Remédio', time: h12(dose!.time) }
+    : nextB
+      ? { title: nextB.title, time: h12(nextB.start) }
+      : { title: 'Dormir', time: h12(sleepB?.start ?? settings.sleepTime) };
+  const free = freeMinutes(plan, now, settings.dayStartHour, settings.sleepTime);
+  const nextFixed = visibleBlocks(plan).find((b) => b.kind === 'fixed' && b.status === 'planned' && !b.title.startsWith('Arrumar-se e sair') && st(b) > nm);
+  const appt = nextFixed?.apptId ? appts.find((a) => a.id === nextFixed.apptId) : undefined;
+  const prep = nextFixed && appt ? st(nextFixed) - (appt.prepMin ?? 0) - (appt.travelMin ?? 0) : undefined;
+  const fixedFact = nextFixed
+    ? prep !== undefined && prep > nm
+      ? `Arrumar-se às ${t12(prep)} para ${lowerFirst(nextFixed.title)} às ${h12(nextFixed.start)}`
+      : `${nextFixed.title} às ${h12(nextFixed.start)}`
+    : undefined;
+  const d = new Date(`${date}T12:00:00`);
+  const wd = longDate(date).split(' · ')[0];
+  const doy = Math.round((d.getTime() - new Date(d.getFullYear(), 0, 1, 12).getTime()) / 86400000) + 1;
+  const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  void greet;
+
   const main = (
     <>
-      <button className={`priority${plan.priority ? '' : ' empty-p'}`} onClick={() => ui.open({ type: 'priority', date })}>
-        <span className="label">Prioridade de hoje</span>
-        <div className="ttl">{plan.priority?.text ?? 'Escolher uma prioridade'}</div>
-      </button>
-
-      <ClockRow plan={plan} now={now} settings={settings} focus={f} appts={appts} />
-
-      {needsWake ? <WakeCard date={date} /> : <FocusCard date={date} settings={settings} focus={f} onStart={start} />}
-
-      {!needsWake && f.after.length > 0 && (
-        <div className="after">
-          <span className="label">Depois</span>
-          {f.after.map((b) => (
-            <button key={b.id} className="afteritem" onClick={() => ui.open({ type: 'move', date, blockId: b.id })}>
-              <i style={{ background: CAT_COLOR[b.category] }} />
-              <span className="time">{b.start}</span>
-              <span className="grow">{b.title}</span>
-            </button>
-          ))}
+      <header className="bookhead">
+        <h1>{wd}, {d.getDate()}</h1>
+        <i>{MONTHS[d.getMonth()]}, página {doy}</i>
+      </header>
+      <div className="clockline">
+        <DayClock now={now} plan={plan} dayStartHour={settings.dayStartHour} />
+        <div className="freetext">
+          Começando agora,
+          <b>{free > 0 ? `${free >= 60 && free < 120 ? 'sobra' : 'sobram'} ${hoursText(free)} ${free >= 60 && free < 120 ? 'livre' : 'livres'}` : 'o resto do dia está cheio'}</b>
+          {fixedFact && <span className="meta">{fixedFact}</span>}
         </div>
-      )}
-
-      {!needsWake && f.missed.length > 0 && <RetomarCard date={date} missed={f.missed} />}
-
-      {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
+      </div>
+      <Stairs plaque next={next.title} time={next.time} onNext={() => setShowDay(true)} />
+      <div className="nowcard">
+        {needsWake ? <WakeCard date={date} now={now} /> : <FocusCard date={date} settings={settings} focus={f} onStart={start} now={now} />}
+      </div>
+      <button className="rowlink" onClick={() => setShowDay(true)}>
+        Ver o dia inteiro
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#74644C" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
     </>
   );
 
   const side = (
     <>
-      <div className="grid2" style={{ marginBottom: 12 }}>
-        <button
-          className="tile"
-          onClick={() => (defaultWater ? ui.run(() => A.logWater(defaultWater.ml, defaultWater.id), `+${defaultWater.ml} ml de água`) : ui.open({ type: 'water' }))}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            ui.open({ type: 'water' });
-          }}
-        >
-          <span>Água · {litros(water)} de {litros(waterGoal)} L</span>
-          <b>+ {defaultWater ? defaultWater.name : 'Água'}</b>
-        </button>
-        {dose ? (
-          <button className="tile" onClick={() => ui.run(() => A.logDose(dose), `Registrado: ${dose.meds.map((m) => m.name).join(', ')} (${dose.time})`)}>
-            <span>Remédio das {dose.time}</span>
-            <b>Tomei</b>
-          </button>
-        ) : (
-          <button className="tile" onClick={() => ui.goPage('saude-meds')}>
-            <span>Remédios</span>
-            <b>{meds.length ? 'Em dia' : 'Cadastrar'}</b>
-          </button>
-        )}
-      </div>
-      {water > 0 && (
-        <div className="row" style={{ justifyContent: 'flex-end', margin: '-4px 2px 10px' }}>
-          <button className="link small" onClick={() => ui.open({ type: 'water' })}>Água: outra quantidade ou corrigir</button>
-        </div>
-      )}
+      {!needsWake && f.missed.length > 0 && <RetomarCard date={date} missed={f.missed} />}
+
+      {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
 
       {reviewDue && (
         <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.open({ type: 'revisao', date: tomorrow })}>
@@ -129,12 +123,11 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       {backupOld && usedFor3Days && (
         <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.goPage('ajustes')}>
           <span className="label">Seus dados</span>
-          <div className="ttl" style={{ marginTop: 4 }}>{settings.lastBackupAt ? `Último backup há ${Math.floor((now - settings.lastBackupAt) / 86400_000)} dias.` : 'Você ainda não fez backup.'} Leva 10 segundos.</div>
+          <div className="ttl" style={{ marginTop: 4 }}>{settings.lastBackupAt ? `Última cópia há ${Math.floor((now - settings.lastBackupAt) / 86400_000)} dias.` : 'Você ainda não fez uma cópia de segurança.'} Leva 10 segundos.</div>
         </button>
       )}
 
       <div className="linkrow">
-        <button className="link" onClick={() => ui.openDay(date)}>Ver e reorganizar o dia</button>
         <button className="link" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
       </div>
 
@@ -147,27 +140,22 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   );
 
   return (
-    <div>
-      <div className="top">
-        <div>
-          <div className="sub" style={{ marginTop: 0, marginBottom: 2 }}>{longDate(date)}</div>
-          <h1>{greet}{settings.name ? `, ${settings.name}` : ''}</h1>
-        </div>
-        <span className="meta" style={{ paddingTop: 26, textAlign: 'right' }}>{plan.templateName}</span>
-      </div>
+    <div className="hoje">
       <div className="cols">
         <div>{main}</div>
         <div>{side}</div>
       </div>
+      {showDay && <DaySheet date={date} settings={settings} onClose={() => setShowDay(false)} />}
     </div>
   );
 }
 
 /* ---------- Acordei ---------- */
 
-function WakeCard({ date }: { date: string }) {
+function WakeCard({ date, now }: { date: string; now: number }) {
   const ui = useUI();
   const templates = useLiveQuery(() => db.templates.toArray(), [], []);
+  const [t0] = useState(() => Date.now());
   const pos = templates.find((t) => t.name === 'Pós-plantão');
   const wake = (extra?: () => Promise<unknown>, msg?: string) =>
     ui.run(async () => {
@@ -178,17 +166,22 @@ function WakeCard({ date }: { date: string }) {
         if (u2) await u2();
         await u();
       };
-    }, msg ?? `Bom dia. Acordou às ${fromMin(new Date().getHours() * 60 + new Date().getMinutes())}`);
+    }, msg ?? `Bom dia. Acordou às ${t12(new Date().getHours() * 60 + new Date().getMinutes())}`);
+  const left = Math.max(0, 2 - (now - t0) / 60000);
   return (
-    <div className="focus on">
-      <span className="pill">Agora</span>
-      <h2>Acordou?</h2>
-      <p>Toque assim que levantar. O primeiro passo vem em seguida.</p>
-      <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => wake()}>Acordei</button>
-      <div className="chips" style={{ marginTop: 10 }}>
-        <button className="chip" onClick={() => wake(() => A.setEssentialMode(date, true), 'Dia leve: só o essencial')}>Dormi mal · dia leve</button>
-        {pos && <button className="chip" onClick={() => wake(() => A.changeTemplate(date, pos.id), 'Dia de pós-plantão')}>Pós-plantão</button>}
+    <div className="nowin">
+      <h2>Sente na cama</h2>
+      <div className="nowsub">
+        <span>Pés no chão, banheiro.</span>
+        <span>{left > 0 ? `falta ${Math.max(1, Math.ceil(left))} min` : 'agora'}</span>
       </div>
+      <LineBar frac={(now - t0) / 120000} />
+      <button className="btn primary big" onClick={() => wake()}>Levantei</button>
+      {pos && (
+        <div className="quietrow">
+          <button className="link" onClick={() => wake(() => A.changeTemplate(date, pos.id), 'Dia de pós-plantão')}>Hoje é pós-plantão</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -213,162 +206,64 @@ function RetomarCard({ date, missed }: { date: string; missed: PlanBlock[] }) {
   );
 }
 
-/* ---------- relógio de 12 h ---------- */
-
-const C = 90;
-const R = 66;
-function pt(min: number, r: number): [number, number] {
-  const a = ((min % 720) / 720) * Math.PI * 2 - Math.PI / 2;
-  return [C + r * Math.cos(a), C + r * Math.sin(a)];
-}
-function arc(m1: number, m2: number, r: number) {
-  const [x1, y1] = pt(m1, r);
-  const [x2, y2] = pt(m2, r);
-  const large = m2 - m1 > 360 ? 1 : 0;
-  return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-}
-function wedge(m1: number, m2: number, r: number) {
-  const [x1, y1] = pt(m1, r);
-  const [x2, y2] = pt(m2, r);
-  return `M${C} ${C} L${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${m2 - m1 > 360 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
-}
 const dur = (m: number) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : formatMinutes(Math.round(m)));
-
-/**
- * Relógio de 12 horas para PERCEBER o tempo: o que já passou fica colorido, a fatia escura
- * é o tempo que ainda resta da atividade de agora, e o ponto marca o próximo compromisso.
- * Ao lado, só fatos de tempo (o "o quê" fica no cartão grande, sem repetir).
- */
-function ClockRow({ plan, now, settings, focus: f, appts }: { plan: DayPlan; now: number; settings: Settings; focus: Focus; appts: Appt[] }) {
-  const d = new Date(now);
-  const clockMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-  const halfStart = clockMin < 720 ? 0 : 720;
-  const nowIn = clockMin - halfStart;
-  const nm = nowDayMin(now, plan.date, settings.dayStartHour);
-  const st = (b: PlanBlock) => dayMin(b.start, settings.dayStartHour);
-  const blocks = visibleBlocks(plan).filter((b) => b.status !== 'skipped' && b.category !== 'sono' && !b.inside);
-  const arcs = blocks
-    .map((b) => {
-      const s0 = toMin(b.start);
-      const a1 = Math.max(s0, halfStart) - halfStart;
-      const a2 = Math.min(s0 + b.duration, halfStart + 720) - halfStart;
-      return { b, a1, a2 };
-    })
-    .filter((x) => x.a2 - x.a1 >= 3);
-
-  // atividade de agora (horário em curso) e quanto falta
-  const cur = f.block && (f.kind === 'now' || f.kind === 'late' || f.kind === 'night') && st(f.block) <= nm && st(f.block) + f.block.duration > nm ? f.block : undefined;
-  const curLeft = cur ? st(cur) + cur.duration - nm : 0;
-  // próximo compromisso fixo (consulta, plantão...) e a hora de se arrumar/sair
-  const nextFixed = visibleBlocks(plan).find((b) => b.kind === 'fixed' && b.status === 'planned' && !b.title.startsWith('Arrumar-se e sair') && st(b) > nm);
-  const appt = nextFixed?.apptId ? appts.find((a) => a.id === nextFixed.apptId) : undefined;
-  const prepStart = nextFixed && appt ? st(nextFixed) - (appt.prepMin ?? 0) - (appt.travelMin ?? 0) : undefined;
-  const leave = nextFixed && appt?.travelMin ? st(nextFixed) - appt.travelMin : undefined;
-  const sleep = plan.blocks.find((b) => b.category === 'sono');
-  const toSleep = sleep ? st(sleep) - nm : undefined;
-  const nextB = !cur && !(f.block && (f.kind === 'now' || f.kind === 'late' || f.kind === 'night')) ? [f.block, ...f.after].find((b) => b && st(b) > nm) : undefined;
-  const nextStart = nextB ? st(nextB) : undefined;
-
-  const hh = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const [hx, hy] = pt(nowIn, R - 10);
-  const [ex, ey] = pt(nowIn, R + 12);
-  const elapsed = nowIn > 1 ? `M${C} ${C} L${C} ${C - R - 12} A${R + 12} ${R + 12} 0 ${nowIn > 360 ? 1 : 0} 1 ${ex.toFixed(1)} ${ey.toFixed(1)} Z` : '';
-  const curEnd = cur ? Math.min(nowIn + curLeft, 720) : 0;
-  const fixedAt = nextFixed ? toMin(nextFixed.start) - halfStart : undefined;
-  const fixedDot = fixedAt !== undefined && fixedAt >= 0 && fixedAt < 720 ? pt(fixedAt, R + 12) : undefined;
-
-  const facts: [string, string][] = [];
-  const lateFocus = !cur && f.block && (f.kind === 'now' || f.kind === 'late' || f.kind === 'night') ? f.block : undefined;
-  if (lateFocus) facts.push([`Se começar agora`, `termina às ${fromMin(Math.ceil(nm) + lateFocus.duration)}`]);
-  else if (cur) facts.push([`Faltam ${dur(curLeft)}`, `${lowerFirst(cur.title)} vai até ${fromMin(st(cur) + cur.duration)}`]);
-  else if (nextB && nextStart !== undefined) facts.push([`Próxima às ${fromMin(nextStart)}`, `${lowerFirst(nextB.title)} · em ${dur(nextStart - nm)}`]);
-  if (nextFixed) facts.push([`${nextFixed.title} às ${nextFixed.start}`, `em ${dur(st(nextFixed) - nm)}`]);
-  if (prepStart !== undefined && prepStart > nm) facts.push([`Arrumar-se às ${fromMin(prepStart)}`, leave !== undefined ? `sair de casa às ${fromMin(leave)}` : `para chegar às ${nextFixed!.start}`]);
-  if (toSleep !== undefined && facts.length < 3) facts.push(toSleep > 0 ? [`Dormir às ${sleep!.start}`, `em ${dur(toSleep)}`] : ['Hora de dormir', `era às ${sleep!.start}`]);
-
-  return (
-    <div className="clockrow">
-      <svg width="150" height="150" viewBox="0 0 180 180" role="img" aria-label={`Relógio do dia. Agora ${hh}.${cur ? ` Faltam ${dur(curLeft)} de ${cur.title}.` : ''}`}>
-        <circle cx={C} cy={C} r={R + 14} fill="#fff" />
-        {elapsed && <path d={elapsed} fill="#e9f0eb" />}
-        {cur && <path d={wedge(nowIn, curEnd, R - 7)} fill={CAT_COLOR[cur.category]} opacity={0.22} />}
-        <circle cx={C} cy={C} r={R} fill="none" stroke="#efece5" strokeWidth={12} />
-        {arcs.map(({ b, a1, a2 }) => {
-          const past = a2 <= nowIn;
-          return <path key={b.id} d={arc(a1 + 1, a2 - 1, R)} fill="none" stroke={CAT_COLOR[b.category]} strokeWidth={cur?.id === b.id ? 16 : 12} opacity={past ? 0.3 : 1} />;
-        })}
-        {[0, 3, 6, 9].map((h) => {
-          const [x, y] = pt(h * 60, R - 22);
-          return <text key={h} x={x} y={y + 4} textAnchor="middle" fontSize="11" fill="#9aa59f">{h === 0 ? 12 : h}</text>;
-        })}
-        {fixedDot && <circle cx={fixedDot[0]} cy={fixedDot[1]} r={5} fill="#2e3a35" stroke="#fff" strokeWidth={2} />}
-        <line x1={C} y1={C} x2={hx} y2={hy} stroke="#2e3a35" strokeWidth={2.5} strokeLinecap="round" />
-        <circle cx={C} cy={C} r={4} fill="#2e3a35" />
-        <text x={C} y={C + 30} textAnchor="middle" fontSize="15" fontWeight="700" fill="#2e3a35">{hh}</text>
-      </svg>
-      <div className="clockfacts">
-        {facts.map(([a, b]) => (
-          <div key={a}>
-            <b>{a}</b>
-            <span>{b}</span>
-          </div>
-        ))}
-        {!facts.length && <div><b>Nada marcado agora</b><span>tempo livre</span></div>}
-      </div>
-    </div>
-  );
-}
 
 /* ---------- o cartão grande do agora ---------- */
 
-function FocusCard({ date, settings, focus: f, onStart }: { date: string; settings: Settings; focus: Focus; onStart: (b: PlanBlock) => void }) {
+function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; settings: Settings; focus: Focus; onStart: (b: PlanBlock) => void; now: number }) {
   const ui = useUI();
   const b = f.block;
   const sleepNow = () => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.');
 
   if (f.kind === 'night' && !b) {
     return (
-      <div className="focus on">
-        <span className="pill">Fim do dia</span>
-        <h2>Hora de desacelerar.</h2>
-        <p>Dormir às {settings.sleepTime}. O que ficou para trás espera amanhã.</p>
-        <button className="btn primary big" style={{ marginTop: 14 }} onClick={sleepNow}>Vou dormir</button>
+      <div className="nowin">
+        <h2>Hora de desacelerar</h2>
+        <div className="nowsub"><span>Dormir às {h12(settings.sleepTime)}. O que ficou para trás espera amanhã.</span></div>
+        <button className="btn primary big" onClick={sleepNow}>Vou dormir</button>
       </div>
     );
   }
   if (f.kind === 'ended' || !b) {
     return (
-      <div className="focus">
-        <span className="pill">Agora</span>
-        <h2>Nada mais planejado agora.</h2>
-        <p>Tempo livre até dormir às {settings.sleepTime}. Descanso também é parte do plano.</p>
+      <div className="nowin">
+        <h2>Nada mais planejado</h2>
+        <div className="nowsub"><span>Tempo livre até dormir às {h12(settings.sleepTime)}. Descanso também é parte do plano.</span></div>
       </div>
     );
   }
 
   const late = f.kind === 'late';
   const short = late && b.duration >= 10;
-  const pill = f.kind === 'night' ? 'Antes de dormir' : f.kind === 'upcoming' ? `A seguir · ${b.start}` : late ? `Era às ${b.start}` : `Agora · ${b.start}`;
+  const nm = nowDayMin(now, date, settings.dayStartHour);
+  const s0 = dayMin(b.start, settings.dayStartHour);
+  const inWindow = nm >= s0 && nm < s0 + b.duration;
+  const right = f.kind === 'upcoming' && f.minutesUntil !== undefined
+    ? `em ${dur(f.minutesUntil)}`
+    : late && !inWindow
+      ? `era às ${h12(b.start)}`
+      : inWindow
+        ? `${s0 + b.duration - nm < 120 ? 'faltam' : 'falta'} ${dur(s0 + b.duration - nm)}`.replace(/^faltam (1 min)$/, 'falta $1')
+        : `${b.duration} min`;
+  const subLeft = b.firstStep ? `Primeiro passo: ${lowerFirst(b.firstStep)}` : f.kind === 'night' ? 'Antes de dormir' : late ? 'Ainda dá tempo.' : `${h12(b.start)} · ${b.duration} min`;
   return (
-    <div className="focus on">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className={`pill${late ? ' warn' : ''}`}>{pill}</span>
-        <span className="meta">{b.duration} min</span>
-      </div>
+    <div className="nowin">
       <h2>{b.title}</h2>
-      {b.firstStep && <p>Primeiro passo: {lowerFirst(b.firstStep)}</p>}
-      {f.kind === 'upcoming' && f.minutesUntil !== undefined && <p className="meta" style={{ marginTop: 4 }}>Em {dur(f.minutesUntil)}. Pode começar antes, se quiser.</p>}
-      {late && <p className="meta" style={{ marginTop: 4 }}>Ainda dá tempo.{short ? ' Se preferir, faça a versão curta.' : ''}</p>}
+      <div className="nowsub">
+        <span>{subLeft}</span>
+        <span>{right}</span>
+      </div>
+      <LineBar frac={inWindow ? (nm - s0) / b.duration : late ? 1 : 0} />
       {b.timed || late ? (
-        <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => onStart(b)}>Comecei</button>
+        <button className="btn primary big" onClick={() => onStart(b)}>Comecei</button>
       ) : (
-        <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`)}>Feito</button>
+        <button className="btn primary big" onClick={() => ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`)}>Feito</button>
       )}
-      <div className="actions3">
-        {(b.timed || late) && <button className="btn small" onClick={() => ui.run(() => A.finishBlock(date, b.id), `Registrado como feito: ${b.title}`)}>Já fiz</button>}
-        {short && <button className="btn small" onClick={() => ui.run(() => A.startShort(date, b.id), 'Versão curta: metade do tempo')}>Versão curta</button>}
-        <button className="btn small" onClick={() => ui.open({ type: 'move', date, blockId: b.id })}>Mudar horário</button>
-        {f.kind === 'night' && <button className="btn small" onClick={sleepNow}>Vou dormir</button>}
+      <div className="quietrow">
+        {(b.timed || late) && <button className="link" onClick={() => ui.run(() => A.finishBlock(date, b.id), `Registrado como feito: ${b.title}`)}>Já fiz</button>}
+        {short && <button className="link" onClick={() => ui.run(() => A.startShort(date, b.id), 'Versão curta: metade do tempo')}>Versão curta</button>}
+        <button className="link" onClick={() => ui.open({ type: 'move', date, blockId: b.id })}>Mudar horário</button>
+        {f.kind === 'night' && <button className="link" onClick={sleepNow}>Vou dormir</button>}
       </div>
     </div>
   );

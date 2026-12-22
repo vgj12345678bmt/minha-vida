@@ -1,3 +1,4 @@
+import { setPrivateExtras } from './phrases';
 // Ações do plano de estudos. Toda escrita devolve um "Desfazer".
 import { closeDay, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
 import type { Undo } from './actions';
@@ -33,12 +34,20 @@ export async function importStudyFile(raw: unknown): Promise<{ count: number; st
     if (removed.length) await db.studyItems.bulkDelete(removed.map((i) => i.id));
     await db.studyMeta.put(meta);
   });
+  const r = raw as { hospital?: unknown; frases?: unknown };
+  const prevSettings = await db.settings.get('main');
+  const frases = Array.isArray(r.frases)
+    ? (r.frases as Record<string, unknown>[]).filter((x) => x && typeof x.texto === 'string' && typeof x.momento === 'string').map((x, i) => ({ id: String(x.id ?? 'p' + i), momento: String(x.momento), texto: String(x.texto), credito: typeof x.credito === 'string' && x.credito ? x.credito : undefined }))
+    : undefined;
+  await setPrivateExtras(frases, typeof r.hospital === 'string' && r.hospital.trim() ? r.hospital.trim().slice(0, 40) : undefined);
   const kept = existing.filter((i) => ids.has(i.id) && (i.status !== 'pendente' || i.date !== i.originalDate)).length;
   return {
     count: merged.length,
     study: merged.filter((i) => i.kind === 'aula' || i.kind === 'avulso').length,
     kept,
     undo: async () => {
+      const now = await db.settings.get('main');
+      if (now && prevSettings) await db.settings.put({ ...now, hospital: prevSettings.hospital, phrases: prevSettings.phrases });
       await db.transaction('rw', db.studyItems, db.studyMeta, async () => {
         await db.studyItems.clear();
         await db.studyItems.bulkPut(existing);

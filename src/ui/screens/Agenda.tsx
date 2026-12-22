@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayMin, dayWord, fromMin, longDate, monthName, parseYmd, ymd } from '../../core/dates';
+import { addDays, dayMin, dayWord, longDate, monthName, parseYmd, ymd, h12, t12 } from '../../core/dates';
 import { actionProgress } from '../../core/objplan';
-import type { DayPlan, PlanBlock, Settings } from '../../core/types';
+import type { Category, DayPlan, PlanBlock, Settings } from '../../core/types';
+import { visibleBlocks } from '../../core/plan';
+import { CAT_COLOR } from '../colors';
+import { blockColor, hoursText, IdxRow } from '../components/Book';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { IconBack } from '../icons';
@@ -11,55 +14,137 @@ import { useUI } from '../ui';
 import { DayTimeline } from '../components/DayTimeline';
 import { Challenges } from '../components/Challenges';
 
-const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
 
 export function Semana({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
   const [picked, setPicked] = useState<string | null>(null);
   const date = picked ?? ui.day ?? today;
-  const setDate = (d: string) => setPicked(d);
+  const [editing, setEditing] = useState<string | null>(null);
+  const setDate = (d: string) => { setPicked(d); setEditing(null); };
   const [month, setMonth] = useState(false);
   const week = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(date), i));
+  const editDay = editing === date || (ui.day === date && !picked);
+  const plans = useLiveQuery(async () => {
+    await db.plans.count();
+    return Promise.all(week.map((d) => A.ensurePlan(d, false)));
+  }, [week[0]]);
+  const range = `${Number(week[0].slice(8))}${week[0].slice(5, 7) !== week[6].slice(5, 7) ? ` de ${monthName(parseYmd(week[0]).getMonth())}` : ''} a ${Number(week[6].slice(8))} de ${monthName(parseYmd(week[6]).getMonth())}`;
+  const cats = new Set((plans ?? []).flatMap((p) => p.blocks.filter((b) => b.category !== 'sono').map((b) => b.category)));
+  const legend = LEGEND.filter(([c]) => c.some((x) => cats.has(x)));
   return (
     <div>
-      <div className="top">
-        <div><h1>Minha semana</h1><div className="sub">{longDate(date)}{date === today ? ' · hoje' : ''}</div></div>
-        <button className="link" style={{ paddingTop: 10 }} onClick={() => setMonth(!month)}>{month ? 'Ver semana' : 'Ver mês'}</button>
+      <div className="pagehead" style={{ marginTop: 22 }}>
+        <h1>Semana</h1>
+        <span className="meta">{range}</span>
       </div>
       {month ? (
-        <MonthView today={today} onPick={(d) => { setDate(d); setMonth(false); }} />
-      ) : (
         <>
-          <div className="row" style={{ gap: 4, alignItems: 'center' }}>
-            <button className="iconbtn plain" aria-label="Semana anterior" onClick={() => setDate(addDays(date, -7))}><IconBack /></button>
-            <div className="weekstrip grow" style={{ marginBottom: 0 }}>
-              {week.map((d) => (
-                <button key={d} className={`${d === date ? 'on' : ''}${d === today ? ' today' : ''}`} onClick={() => setDate(d)} aria-label={longDate(d)}>
-                  <span>{WD[parseYmd(d).getDay()]}</span>
-                  <b>{Number(d.slice(8))}</b>
-                </button>
-              ))}
-            </div>
-            <button className="iconbtn plain" aria-label="Próxima semana" style={{ transform: 'scaleX(-1)' }} onClick={() => setDate(addDays(date, 7))}><IconBack /></button>
-          </div>
-          <div className="cols" style={{ marginTop: 14 }}>
-            <div>
-              <WeekGoals date={date} />
-              <DayView date={date} today={today} settings={settings} />
-            </div>
-            <div>
-              {date === today && <Challenges date={date} />}
-              <button className="card tap" style={{ marginTop: 14 }} onClick={() => ui.open({ type: 'revisao', date: date > today ? date : addDays(today, 1) })}>
-                <div className="ttl">Conferir {dayWord(date > today ? date : addDays(today, 1), today)}</div>
-                <div className="row"><span className="meta grow">Já vem montado · leva 1 minuto</span><span className="link">Abrir ›</span></div>
-              </button>
-              <p className="sub" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Mais › Revisões e ajustes › Modelos de dia.</p>
-            </div>
-          </div>
+          <MonthView today={today} onPick={(d) => { setDate(d); setMonth(false); }} />
+          <div className="linkrow" style={{ marginTop: 12 }}><button className="link" onClick={() => setMonth(false)}>Ver semana</button></div>
         </>
+      ) : (
+        <div className="cols">
+          <div>
+            {legend.length > 0 && (
+              <div className="legend">
+                {legend.map(([c, label]) => <span key={label}><i style={{ background: CAT_COLOR[c[0]] }} />{label}</span>)}
+              </div>
+            )}
+            <div className="weekbands">
+              {week.map((d, i) => {
+                const p = plans?.[i];
+                const on = d === date;
+                const free = p ? freeAll(p, settings) : 0;
+                const label = `${WD[parseYmd(d).getDay()]} ${Number(d.slice(8))}`;
+                return (
+                  <div key={d} className={`wday${on ? ' on' : ''}${d === today ? ' today' : ''}`}>
+                    <button className="wrow" onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`} aria-expanded={on}>
+                      <span className="wl">{label}</span>
+                      {p ? <Band plan={p} settings={settings} /> : <span className="band" />}
+                      <span className="wf">{hoursText(free)}</span>
+                    </button>
+                    {on && p && !editDay && (
+                      <div className="idx wlist">
+                        {visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside).map((b) => (
+                          <IdxRow key={b.id} color={blockColor(b)} name={b.title} end={h12(b.start)} done={b.status === 'done'}
+                            onClick={() => (p.preview ? setEditing(d) : ui.open({ type: 'block', date: d, blockId: b.id }))} />
+                        ))}
+                        {!visibleBlocks(p).some((b) => b.category !== 'sono') && <p className="empty">Dia livre.</p>}
+                        <div className="quietrow" style={{ justifyContent: 'flex-start', gap: 4 + 'px 22px' }}>
+                          <button className="link" onClick={() => setEditing(d)}>Reorganizar este dia</button>
+                          {d >= today && <button className="link" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="row" style={{ justifyContent: 'space-between', margin: '10px 4px 0' }}>
+              <button className="link" onClick={() => setDate(addDays(date, -7))}>‹ Semana anterior</button>
+              <button className="link" onClick={() => setMonth(true)}>Mês</button>
+              <button className="link" onClick={() => setDate(addDays(date, 7))}>Próxima ›</button>
+            </div>
+            <p className="meta" style={{ textAlign: 'right', margin: '6px 4px 0' }}>À direita, o tempo livre de cada dia</p>
+          </div>
+          <div>
+            {editDay && (
+              <>
+                <div className="pagehead" style={{ marginTop: 14 }}>
+                  <button className="back" aria-label="Fechar" onClick={() => { setEditing(null); setPicked(date); }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+                  </button>
+                  <h1 style={{ fontSize: 22 }}>{longDate(date)}</h1>
+                </div>
+                <DayView date={date} today={today} settings={settings} />
+              </>
+            )}
+            <WeekGoals date={date} />
+            {date === today && <Challenges date={date} />}
+            <p className="meta" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Mais › Ajustes › Modelos de dia.</p>
+          </div>
+        </div>
       )}
     </div>
+  );
+}
+
+const LEGEND: [Category[], string][] = [
+  [['estudo', 'planejamento'], 'Estudo'],
+  [['trabalho'], 'Trabalho'],
+  [['alimentacao'], 'Comida'],
+  [['autocuidado'], 'Cuidado'],
+  [['treino'], 'Treino'],
+  [['lazer', 'descanso'], 'Lazer'],
+];
+
+function freeAll(p: DayPlan, settings: Settings) {
+  const ds = settings.dayStartHour;
+  const sleep = p.blocks.find((b) => b.category === 'sono');
+  const wake = dayMin(settings.wakeTime, ds);
+  const end = dayMin(sleep?.start ?? settings.sleepTime, ds);
+  const busy = visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside && b.category !== 'descanso' && b.category !== 'lazer').reduce((n, b) => n + b.duration, 0);
+  return Math.max(0, end - wake - busy);
+}
+
+/** Faixa do dia: cada atividade é um pedaço colorido, do acordar ao dormir. */
+function Band({ plan, settings }: { plan: DayPlan; settings: Settings }) {
+  const ds = settings.dayStartHour;
+  const sleep = plan.blocks.find((b) => b.category === 'sono');
+  const a = dayMin(settings.wakeTime, ds);
+  const z = Math.max(a + 60, dayMin(sleep?.start ?? settings.sleepTime, ds));
+  const span = z - a;
+  return (
+    <span className="band" aria-hidden="true">
+      {visibleBlocks(plan).filter((b) => b.category !== 'sono' && !b.inside).map((b) => {
+        const s0 = Math.max(a, dayMin(b.start, ds));
+        const e0 = Math.min(z, dayMin(b.start, ds) + b.duration);
+        if (e0 <= s0) return null;
+        return <i key={b.id} style={{ left: `${((s0 - a) / span) * 100}%`, width: `${Math.max(1.2, ((e0 - s0) / span) * 100 - 0.6)}%`, background: CAT_COLOR[b.category] }} />;
+      })}
+    </span>
   );
 }
 
@@ -162,7 +247,7 @@ function DayView({ date, today, settings }: { date: string; today: string; setti
       {plan.preview && <div className="soft" style={{ marginBottom: 10 }}>Dia passado sem registros. Isto é só o modelo para consulta: não conta como planejado.</div>}
       {conflicts.map(([a, b]) => (
         <button key={a.id + b.id} className="soft warnline" onClick={() => ui.open({ type: 'move', date, blockId: b.id })}>
-          Horários se cruzam: <b>{b.title}</b> ({b.start}) começa durante <b>{a.title}</b> (até {fromMin(dayMin(a.start, settings.dayStartHour) + a.duration)}). Toque para mudar.
+          Horários se cruzam: <b>{b.title}</b> ({h12(b.start)}) começa durante <b>{a.title}</b> (até {t12(dayMin(a.start, settings.dayStartHour) + a.duration)}). Toque para mudar.
         </button>
       ))}
       <p className="meta" style={{ margin: '0 2px 6px' }}>Segure e arraste para mudar o horário. Puxe a borda de baixo para mudar a duração.</p>

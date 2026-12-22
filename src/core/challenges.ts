@@ -1,3 +1,4 @@
+import { h12 } from './dates';
 // Desafios diários: pequenos, concretos e opcionais. Nunca restritivos, nunca punitivos.
 import type { Challenge, DayPlan, Objective } from './types';
 
@@ -32,7 +33,7 @@ export function pickChallenges(
   const out: Omit<Challenge, 'id'>[] = [];
   // 1) atividade já programada que representa um objetivo concreto: vincula, não duplica
   const workout = plan.blocks.find((b) => b.category === 'treino' && b.status !== 'skipped');
-  if (workout) out.push({ date, text: `Fazer o treino programado (${workout.start})`, area: 'Saúde', blockId: workout.id, state: workout.status === 'done' ? 'done' : 'open' });
+  if (workout) out.push({ date, text: `Fazer o treino programado (${h12(workout.start)})`, area: 'Saúde', blockId: workout.id, state: workout.status === 'done' ? 'done' : 'open' });
   // 2) próxima ação de um objetivo ativo
   const obj = objectives.find((o) => o.state === 'active' && o.nextAction && !recentTexts.includes(o.nextAction));
   if (obj && out.length < max) out.push({ date, text: obj.nextAction!, area: obj.area ?? 'Objetivos', objectiveId: obj.id, state: 'open' });

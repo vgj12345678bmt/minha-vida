@@ -109,3 +109,22 @@ export function dayWord(date: string, today: string): string {
   const d = parseYmd(date);
   return `${WEEKDAYS[d.getDay()].split('-')[0]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 }
+
+/** Exibição em 12 h, como ela pediu: "14:05" vira "2:05", "00:30" vira "12:30". Guardar continua em HH:MM. */
+export function h12(hhmm: string | undefined | null): string {
+  if (!hhmm) return '';
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
+  if (!m) return hhmm;
+  const h = Number(m[1]) % 12 || 12;
+  return `${h}:${m[2]}`;
+}
+
+/** Minutos do dia (pode passar de 24 h) em 12 h. */
+export function t12(min: number): string {
+  return h12(fromMin(min));
+}
+
+/** Hora de um instante, em 12 h. */
+export function clock12(ts?: number): string {
+  return ts ? h12(hhmmOfTs(ts)) : '–';
+}

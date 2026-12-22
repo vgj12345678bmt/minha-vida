@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { dayWord, formatMinutes, logicalDate, longDate } from '../../core/dates';
+import { dayWord, formatMinutes, logicalDate, longDate, h12 } from '../../core/dates';
 import { buildIcs } from '../../core/ics';
 import type { DayPlan, Item, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
@@ -79,14 +79,14 @@ export function Revisao({ date, settings }: { date: string; settings: Settings }
       <div className="card soft" style={{ marginTop: 10 }}>
         <div className="ttl" style={{ marginBottom: 8 }}>Seu dia já está organizado.</div>
         <ul className="summary">
-          {first && <li><span>{first.start}</span>{first.title}</li>}
-          {work.map((b) => <li key={b.id}><span>{b.start}</span>{b.title} ({formatMinutes(b.duration)})</li>)}
-          {fixed.map((b) => <li key={b.id}><span>{b.start}</span>{b.title}</li>)}
+          {first && <li><span>{h12(first.start)}</span>{first.title}</li>}
+          {work.map((b) => <li key={b.id}><span>{h12(b.start)}</span>{b.title} ({formatMinutes(b.duration)})</li>)}
+          {fixed.map((b) => <li key={b.id}><span>{h12(b.start)}</span>{b.title}</li>)}
           {study > 0 && <li><span>·</span>{formatMinutes(study)} de estudo</li>}
           {train > 0 && <li><span>·</span>Treino, {train} min</li>}
           {pend.length > 0 && <li><span>·</span>1 pendência</li>}
           {leisure > 0 && <li><span>·</span>{formatMinutes(leisure)} de lazer</li>}
-          {sleep && <li><span>{sleep.start}</span>Dormir</li>}
+          {sleep && <li><span>{h12(sleep.start)}</span>Dormir</li>}
         </ul>
       </div>
 

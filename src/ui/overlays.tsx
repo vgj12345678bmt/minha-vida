@@ -1,7 +1,8 @@
+import { Stairs } from './components/Book';
 import { lowerFirst } from '../core/text';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { dayMin, formatMinutes, fromMin, nowDayMin } from '../core/dates';
+import { dayMin, formatMinutes, fromMin, nowDayMin, h12, t12 } from '../core/dates';
 import { currentFocus, waterToday } from '../core/plan';
 import { computeTimer } from '../core/timer';
 import { ITEM_KIND_LABEL, type ItemKind, type PlanBlock, type Settings } from '../core/types';
@@ -14,7 +15,7 @@ import { useUI } from './ui';
 export function CaptureSheet({ kind, context, dump }: { kind?: ItemKind; context?: string; dump?: boolean }) {
   const ui = useUI();
   const [text, setText] = usePersistent<string>('draft:capture', '');
-  const title = kind === 'duvida' ? 'Guardar dúvida' : kind === 'impulso' ? 'Guardar impulso' : dump ? 'Esvaziar a cabeça' : 'Capturar';
+  const title = kind === 'duvida' ? 'Guardar dúvida' : kind === 'impulso' ? 'Guardar impulso' : dump ? 'Esvaziar a cabeça' : 'Tirar da cabeça';
   const save = async () => {
     const lines = dump ? text.split('\n').map((l) => l.trim()).filter(Boolean) : [text.trim()].filter(Boolean);
     if (!lines.length) return ui.close();
@@ -218,17 +219,32 @@ export function AjudaSheet({ settings, date, initial }: { settings: Settings; da
   if (mode === 'travada') {
     return (
       <Sheet onClose={ui.close} title="Estou travada">
-        {target ? (
-          <>
-            <p>Não precisa fazer tudo. Só o primeiro passo:</p>
-            <div className="soft" style={{ fontSize: 18, padding: 16 }}>{target.firstStep ?? `Abrir ou preparar o necessário para: ${target.title}`}</div>
-            <p className="sub">Comece por 2 minutos. Depois você decide se continua.</p>
-            <button className="btn primary big" onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('hoje'); return u; }, 'Só 2 minutos. Depois você decide.')}>Começar só 2 minutos</button>
-            <button className="btn" style={{ width: '100%', marginTop: 10 }} onClick={() => ui.open({ type: 'capture', dump: true })}>Antes, tirar o que está na cabeça</button>
-          </>
-        ) : (
-          <p>Não há nada planejado agora. Que tal escolher algo pequeno no banco de pendências?</p>
-        )}
+        <p className="sub" style={{ fontSize: 17.5, color: 'var(--ink-2)' }}>Não precisa fazer tudo.<br />Só este degrau baixinho:</p>
+        <Stairs next="2 minutos" />
+        <div className="nowcard" style={{ marginTop: -40 }}>
+          <div className="nowin">
+            {target ? (
+              <>
+                <h2>{target.firstStep ?? target.title}</h2>
+                <div className="nowsub"><span>Só começar. Depois de 2 minutos, você decide se continua.</span></div>
+                <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => ui.run(async () => { const u = await A.startBlock(date, target.id); ui.close(); ui.setTab('hoje'); return u; }, 'Só 2 minutos. Depois você decide.')}>Começar só 2 minutos</button>
+              </>
+            ) : (
+              <>
+                <h2>Escolha uma coisa pequena</h2>
+                <div className="nowsub"><span>Não há nada planejado agora. Uma pendência curta já conta.</span></div>
+                <button className="btn primary big" style={{ marginTop: 14 }} onClick={() => setMode('entediada')}>Ver uma pendência curta</button>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="label" style={{ margin: '20px 0 10px' }}>Ou é outra coisa?</div>
+        <div className="chips">
+          <button className="chip" onClick={() => ui.open({ type: 'capture', dump: true })}>Cabeça cheia</button>
+          <button className="chip" onClick={() => ui.open({ type: 'late', date })}>Estou atrasada</button>
+          <button className="chip" onClick={() => setMode('entediada')}>Estou entediada</button>
+          <button className="chip" onClick={() => setMode('recomecar')}>Recomeçar o dia</button>
+        </div>
       </Sheet>
     );
   }
@@ -332,7 +348,7 @@ function ArrumarSheet({ settings, date }: { settings: Settings; date: string }) 
   return (
     <Sheet onClose={ui.close} title="Preciso me arrumar">
       {nextFixed ? (
-        <p>Próximo compromisso: <b>{nextFixed.title}</b> às {nextFixed.start}. Para chegar com calma, comece a se arrumar até {fromMin(dayMin(nextFixed.start, settings.dayStartHour) - prep - 15)}.</p>
+        <p>Próximo compromisso: <b>{nextFixed.title}</b> às {h12(nextFixed.start)}. Para chegar com calma, comece a se arrumar até {t12(dayMin(nextFixed.start, settings.dayStartHour) - prep - 15)}.</p>
       ) : (
         <p className="sub">Nenhum compromisso fixo hoje. Mesmo assim, você pode cronometrar o tempo de se arrumar.</p>
       )}
@@ -365,7 +381,7 @@ function RecomecarSheet({ date }: { date: string }) {
           <div className="list" style={{ margin: '12px 0' }}>
             {planned.map((b) => (
               <div key={b.id} className="li">
-                <span className="time">{b.start}</span>
+                <span className="time">{h12(b.start)}</span>
                 <div className="grow">{b.title}</div>
               </div>
             ))}
@@ -425,13 +441,13 @@ export function MoveSheet({ date, blockId, settings }: { date: string; blockId: 
   const hits = target === undefined ? [] : plan.blocks.filter((x) => x.id !== b.id && x.status === 'planned' && x.category !== 'sono' && dayMin(x.start, settings.dayStartHour) < target + b.duration && dayMin(x.start, settings.dayStartHour) + x.duration > target);
   const sleep = plan.blocks.find((x) => x.category === 'sono');
   const pastSleep = target !== undefined && sleep && target + b.duration > dayMin(sleep.start, settings.dayStartHour);
-  const apply = () => target !== undefined && ui.run(async () => { const u = await A.moveBlockTo(date, b.id, fromMin(target)); ui.close(); return u; }, `${b.title}: ${fromMin(target)}`);
+  const apply = () => target !== undefined && ui.run(async () => { const u = await A.moveBlockTo(date, b.id, fromMin(target)); ui.close(); return u; }, `${b.title}: ${t12(target)}`);
   return (
     <Sheet onClose={ui.close} title="Quando você quer fazer isso?">
-      <p className="sub" style={{ marginBottom: 12 }}>{b.title} · {b.duration} min · estava às {b.start}</p>
+      <p className="sub" style={{ marginBottom: 12 }}>{b.title} · {b.duration} min · estava às {h12(b.start)}</p>
       <div className="grid2">
         {options.map(([l, m]) => (
-          <button key={l} className={`btn${pick === m && !custom ? ' on' : ''}`} onClick={() => { setCustom(''); setPick(m); }}>{l}<span className="meta" style={{ marginLeft: 6 }}>{fromMin(m)}</span></button>
+          <button key={l} className={`btn${pick === m && !custom ? ' on' : ''}`} onClick={() => { setCustom(''); setPick(m); }}>{l}<span className="meta" style={{ marginLeft: 6 }}>{t12(m)}</span></button>
         ))}
       </div>
       <label className="field" style={{ marginTop: 12 }}>Escolher horário
@@ -439,11 +455,11 @@ export function MoveSheet({ date, blockId, settings }: { date: string; blockId: 
       </label>
       {target !== undefined && (
         <div className="soft" style={{ marginTop: 12 }}>
-          {hits.length ? <>Vai coincidir com: <b>{hits.map((h) => `${h.title} (${h.start})`).join(', ')}</b>. Se quiser, use “Reorganizar o restante”.</> : <>Às {fromMin(target)} o horário está livre.</>}
+          {hits.length ? <>Vai coincidir com: <b>{hits.map((h) => `${h.title} (${h12(h.start)})`).join(', ')}</b>. Se quiser, use “Reorganizar o restante”.</> : <>Às {t12(target)} o horário está livre.</>}
           {pastSleep && <> Passa do horário de dormir ({sleep!.start}).</>}
         </div>
       )}
-      <button className="btn primary big" style={{ marginTop: 14 }} disabled={target === undefined} onClick={apply}>Mudar para {target !== undefined ? fromMin(target) : '…'}</button>
+      <button className="btn primary big" style={{ marginTop: 14 }} disabled={target === undefined} onClick={apply}>Mudar para {target !== undefined ? t12(target) : '…'}</button>
       <div className="linkrow" style={{ marginTop: 6 }}>
         <button className="link" onClick={() => ui.open({ type: 'late', date })}>Reorganizar o restante</button>
         <button className="link" onClick={() => ui.run(async () => { const u = await A.skipBlock(date, b.id); ui.close(); return u; }, 'Fica para outro dia')}>Tirar de hoje</button>

@@ -1,6 +1,7 @@
+import { MAIS_ART } from '../art/mais';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayMin, fromMin, longDate } from '../../core/dates';
+import { addDays, dayMin, fromMin, longDate, h12, clock12 } from '../../core/dates';
 import { pendingDoseSlots, waterToday } from '../../core/plan';
 import { ITEM_KIND_LABEL, type Item, type ItemKind, type Settings, type TemplateBlock, CATEGORY_LABEL, type Category, type BlockKind } from '../../core/types';
 import { newId } from '../../core/ids';
@@ -27,25 +28,23 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
   if (ui.page) return <PageRouter page={ui.page} settings={settings} today={today} />;
 
   const areas: [string, string, string, string?][] = [
+    ['estudos', 'Estudos', 'Cursos, horas e onde parei'],
     ['autocuidado', 'Autocuidado', 'Rotinas guiadas, unhas, sobrancelha, consultas'],
     ['saude-meds', 'Remédios e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
     ['saude', 'Treino e corpo', 'Academia, cardio, medidas'],
     ['alimentacao', 'Comida, água e sono', 'Refeições, água, descanso'],
-    ['estudos', 'Estudos', 'Cursos, horas e onde parei'],
     ['financas', 'Dinheiro', 'Metas, compras, plantões e GO'],
-    ['inbox', 'Ideias e pendências', 'Caixa de entrada e “um dia eu faço”', inbox ? `${inbox} para organizar` : undefined],
-    ['ajustes', 'Ajustes', 'Modelos de dia, tempo real, backup'],
+    ['inbox', 'Ideias', 'Caixa de entrada e “um dia eu faço”', inbox ? `${inbox} para organizar` : undefined],
+    ['ajustes', 'Ajustes', 'Modelos de dia, frases, cópia de segurança'],
   ];
   return (
     <div>
-      <div className="top">
-        <div><h1>Mais</h1><div className="sub">Tudo o que não precisa estar na frente</div></div>
-      </div>
+      <div className="pagehead" style={{ marginTop: 22 }}><h1>Mais</h1></div>
       <div className="areas">
         {areas.map(([k, t, sub, alert]) => (
-          <button key={k} className="area" onClick={() => ui.goPage(k)}>
+          <button key={k} className="area art" onClick={() => ui.goPage(k)} aria-label={`${t}. ${sub}${alert ? `. ${alert}` : ''}`}>
+            <svg aria-hidden="true" width="60" height="60" viewBox="0 0 60 60" dangerouslySetInnerHTML={{ __html: MAIS_ART[k] ?? '' }} />
             <b>{t}</b>
-            <span>{sub}</span>
             {alert && <span className="alert">{alert}</span>}
           </button>
         ))}
@@ -64,7 +63,7 @@ function PageRouter({ page, settings, today }: { page: string; settings: Setting
     case 'saude-meds': return <MedsEstoquePage settings={settings} today={today} />;
     case 'estudos': return <EstudosPage settings={settings} today={today} />;
     case 'financas': return <FinancasPage today={today} />;
-    case 'inbox': return (<div><PageHead title="Caixa de entrada" sub="Ideias, notas, dúvidas e pendências" /><Inbox /><div className="section"><span className="label">Um dia eu faço</span></div><Pendencias today={today} /></div>);
+    case 'inbox': return (<div><PageHead title="Ideias" sub="Ideias, notas, dúvidas e pendências" /><Inbox /><div className="section"><span className="label">Um dia eu faço</span></div><Pendencias today={today} /></div>);
     case 'ajustes': return <AjustesPage settings={settings} today={today} />;
     default: return <div><PageHead title="Página" /><div className="empty">Página não encontrada.</div></div>;
   }
@@ -199,12 +198,12 @@ export function Meds({ settings, today }: { settings: Settings; today: string })
         <div className="stack" style={{ marginBottom: 14 }}>
           {slots.map((s) => (
             <button key={s.time} className="card row" style={{ textAlign: 'left' }} onClick={() => ui.run(() => A.logDose(s), `Registrado: ${s.meds.map((m) => m.name).join(', ')}`)}>
-              <div className="grow"><b>Tomei · {s.time}</b><div className="sub">{s.meds.map((m) => m.name).join(', ')}</div></div>
+              <div className="grow"><b>Tomei · {h12(s.time)}</b><div className="sub">{s.meds.map((m) => m.name).join(', ')}</div></div>
             </button>
           ))}
         </div>
       )}
-      {takenToday.length > 0 && <p className="sub">Hoje: {takenToday.map((e) => `${e.data?.name} (${e.data?.time}, registrado às ${new Date(e.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`).join('; ')}</p>}
+      {takenToday.length > 0 && <p className="sub">Hoje: {takenToday.map((e) => `${e.data?.name} (${h12(String(e.data?.time ?? ""))}, registrado às ${clock12(e.ts)})`).join('; ')}</p>}
       <div className="list" style={{ marginTop: 10 }}>
         {meds.map((m) => (
           <button key={m.id} className="li" onClick={() => setForm({ id: m.id, name: m.name, times: m.times.join(', ') })}>
@@ -340,7 +339,7 @@ function TemplateEditor({ templateId, settings, onBack }: { templateId: string; 
         {t.blocks.map((b) => (
           <div key={b.id}>
             <button className="li" onClick={() => setOpen(open === b.id ? null : b.id)}>
-              <span className="time">{b.start}</span>
+              <span className="time">{h12(b.start)}</span>
               <div className="grow"><b>{b.title}</b><div className="meta">{KINDS.find((k) => k[0] === b.kind)?.[1]} · {CATEGORY_LABEL[b.category]} · {b.duration} min{b.essential ? ' · essencial' : ''}</div></div>
             </button>
             {open === b.id && (

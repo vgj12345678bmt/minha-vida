@@ -2,13 +2,15 @@
 // Centro = Minha vida. Anéis = horizontes (1 ano mais perto do centro, 1 semana na borda).
 // Linhas ligam cada objetivo ao objetivo maior do qual faz parte.
 import { useState } from 'react';
-import { StudyGoalsMap } from '../components/StudyMap';
+import { GoalScene, type SceneGoal } from '../components/GoalScene';
+import { useStudy } from '../components/Study';
+import { isStudy, progressOf } from '../../core/study';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { alignment, ALIGNMENT_LABEL, ALIGNMENT_OPTIONS } from '../../core/objectives';
 import { newId } from '../../core/ids';
 import { FREQ_LABEL, HORIZON_LABEL, type ActionFreq, type DayPlan, type Horizon, type Objective, type ObjectiveAction } from '../../core/types';
 import { actionProgress } from '../../core/objplan';
-import { daysBetween, logicalDate } from '../../core/dates';
+import { daysBetween, logicalDate, h12 } from '../../core/dates';
 import { checkNum, firstError } from '../../core/validate';
 import type { Settings } from '../../core/types';
 import * as A from '../../db/actions';
@@ -360,12 +362,14 @@ const FREQ_STYLE: Record<ActionFreq, { ink: string; soft: string; dot: string }>
 const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 function whenText(a: ObjectiveAction) {
-  if (a.freq === 'dia') return `${a.weekdays?.length && a.weekdays.length < 7 ? a.weekdays.map((d) => WEEK[d].toLowerCase()).join(', ') : 'todo dia'}, ${a.time}`;
-  if (a.freq === 'semana') return `${(a.weekdays?.length ? a.weekdays : [6]).map((d) => WEEK[d].toLowerCase()).join(', ')}, ${a.time}`;
-  return `dia ${a.monthDay ?? 1}, ${a.time}`;
+  if (a.freq === 'dia') return `${a.weekdays?.length && a.weekdays.length < 7 ? a.weekdays.map((d) => WEEK[d].toLowerCase()).join(', ') : 'todo dia'}, ${h12(a.time)}`;
+  if (a.freq === 'semana') return `${(a.weekdays?.length ? a.weekdays : [6]).map((d) => WEEK[d].toLowerCase()).join(', ')}, ${h12(a.time)}`;
+  return `dia ${a.monthDay ?? 1}, ${h12(a.time)}`;
 }
 
-export function ObjetivosTab({ today }: { settings: Settings; today: string }) {
+export function ObjetivosTab({ settings, today }: { settings: Settings; today: string }) {
+  const ui = useUI();
+  const { items: sItems, meta: sMeta } = useStudy();
   const all = useLiveQuery(() => db.objectives.toArray(), [], []);
   const plans = useLiveQuery(() => db.plans.where('date').between(addDaysLocal(today, -40), addDaysLocal(today, 40), true, true).toArray(), [today], []);
   const [selId, setSelId] = usePersistent<string | null>('objSel', null);
@@ -386,14 +390,58 @@ export function ObjetivosTab({ today }: { settings: Settings; today: string }) {
     ? `${HORIZON_LABEL[sel.horizon]}${sel.deadline ? ` · faltam ${Math.max(0, daysBetween(today, sel.deadline))} dias` : ''}${wExp ? ` · ${wDone} de ${wExp} na semana` : ''}`
     : '';
 
-  return (
-    <div>
-      <div className="top">
-        <div><h1>Meus objetivos</h1><div className="sub">O que fazer para chegar lá</div></div>
-        <button className="btn primary small" style={{ marginTop: 6 }} onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>
-      </div>
+  const studyGoals: (SceneGoal & { sub: string })[] = [];
+  if (sMeta && sItems.length) {
+    const names = sMeta.goals.length ? sMeta.goals : [{ key: 'r1', name: 'Estudos' }, { key: 'projeto', name: 'Projeto' }];
+    const st = sItems.filter(isStudy);
+    const pj = sItems.filter((i) => i.kind === 'projeto');
+    const ps = progressOf(st);
+    const pp = progressOf(pj);
+    for (const g of names) {
+      if (g.key === 'projeto' && pj.length) studyGoals.push({ id: 'study:projeto', name: g.name, pct: pp.pct, path: 'road', color: '#D99A2B', sub: `${pp.done} de ${pp.total} tarefas` });
+      else if (g.key !== 'projeto' && st.length) studyGoals.push({ id: 'study:' + g.key, name: g.name, pct: ps.pct, path: 'road', color: '#B98A63', sub: `${ps.done} de ${ps.total} temas` });
+    }
+  }
+  const objGoals: (SceneGoal & { sub: string })[] = visible.map((o, i) => ({
+    id: o.id,
+    name: o.title,
+    pct: objPct(o),
+    path: ROAD_AREA.test(`${o.area ?? ''} ${o.title}`) ? 'road' : 'sand',
+    color: FLAG_COLORS[i % FLAG_COLORS.length],
+    sub: `${HORIZON_LABEL[o.horizon]}${o.deadline ? ` · até ${o.deadline.split('-').reverse().slice(0, 2).join('/')}` : ''}`,
+  }));
+  const allGoals = [...studyGoals, ...objGoals];
+  const pickGoal = (id: string) => {
+    if (id.startsWith('study:')) {
+      ui.goPage('estudos');
+      ui.setTab('mais');
+      return;
+    }
+    setSelId(id);
+    setTimeout(() => document.getElementById('obj-detail')?.scrollIntoView({ behavior: 'smooth' }), 50);
+  };
 
-      <StudyGoalsMap today={today} />
+  return (
+    <div className="objetivos">
+      <div className="scenewrap">
+        <div className="scenehead">
+          <h1>Meus objetivos</h1>
+          <button className="link" onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>
+        </div>
+        <GoalScene goals={allGoals} hospital={settings.hospital} onPick={pickGoal} />
+      </div>
+      {allGoals.length > 0 && (
+        <div className="goallist">
+          {allGoals.map((g) => (
+            <button key={g.id} className={sel?.id === g.id ? 'on' : ''} onClick={() => pickGoal(g.id)}>
+              <i style={{ background: g.color }} />
+              <span className="grow">{g.name}<small>{g.sub}</small></span>
+              <b>{g.pct}%</b>
+            </button>
+          ))}
+        </div>
+      )}
+      <div id="obj-detail" />
 
       {!sel ? (
         <div className="card" style={{ textAlign: 'center', padding: 24 }}>
@@ -404,13 +452,7 @@ export function ObjetivosTab({ today }: { settings: Settings; today: string }) {
       ) : (
         <div className="cols">
           <div>
-            {visible.length > 1 && (
-              <div className="objchips">
-                {visible.map((o) => (
-                  <button key={o.id} className={o.id === sel.id ? 'on' : ''} onClick={() => setSelId(o.id)}>{o.title}</button>
-                ))}
-              </div>
-            )}
+            <h2 className="objtitle">{sel.title}</h2>
             <div className="omap" role="group" aria-label={`Mapa do objetivo ${sel.title}`}>
               <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-152deg)' }} />
               <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-28deg)' }} />
@@ -535,4 +577,14 @@ function ActionSheet({ o, a, today, onClose }: { o: Objective; a: Partial<Object
       </div>
     </Sheet>
   );
+}
+
+const FLAG_COLORS = ['#4E8F6D', '#3F7BA3', '#B9566F', '#8A7BB0', '#C9844A', '#6E9C9A'];
+const ROAD_AREA = /estud|trabalh|carreir|resid|profiss|plant|hospital|prova|curso|projeto/i;
+
+/** Quanto do objetivo já foi feito: pela quantidade, pelas etapas ou, sem nada disso, 0. */
+function objPct(o: Objective): number {
+  if (o.total) return Math.max(0, Math.min(100, Math.round(((o.done ?? 0) / o.total) * 100)));
+  if (o.milestones?.length) return Math.round((o.milestones.filter((m) => m.done).length / o.milestones.length) * 100);
+  return 0;
 }

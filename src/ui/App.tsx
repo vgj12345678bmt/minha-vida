@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import * as A from '../db/actions';
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
-import { IconCal, IconDots, IconMap, IconPlus, IconSun } from './icons';
+import { IconCal, IconDots, IconFlag, IconPlus, IconSun } from './icons';
 import { TABS, UIProvider, useUI, type Tab } from './ui';
 import { Onboarding } from './screens/Onboarding';
 import { Hoje } from './screens/Hoje';
@@ -46,24 +46,24 @@ function Shell({ settings }: { settings: Settings }) {
         {ui.tab === 'objetivos' && <ObjetivosTab settings={settings} today={today} />}
         {ui.tab === 'mais' && <MinhaVida settings={settings} today={today} />}
       </main>
-      {!o && (
-        <button className="fab" aria-label="Guardar pensamento ou registro" onClick={() => ui.open({ type: 'capture' })}>
-          <IconPlus />
-        </button>
-      )}
       <nav className="tabbar">
         <div className="brand">MINHA VIDA</div>
         {([
           ['hoje', 'Hoje', <IconSun key="i" />],
           ['semana', 'Semana', <IconCal key="i" />],
-          ['objetivos', 'Objetivos', <IconMap key="i" />],
+          ['objetivos', 'Objetivos', <IconFlag key="i" />],
           ['mais', 'Mais', <IconDots key="i" />],
-        ] as [Tab, string, React.ReactNode][]).map(([k, label, icon]) => (
+        ] as [Tab, string, React.ReactNode][]).flatMap(([k, label, icon]) => [
+          k === 'objetivos' && (
+            <button key="plus" className="plus" aria-label="Tirar da cabeça" onClick={() => ui.open({ type: 'capture' })}>
+              <IconPlus /><span>Tirar da cabeça</span>
+            </button>
+          ),
           <button key={k} className={ui.tab === k ? 'on' : ''} onClick={() => { if (k === 'mais') ui.goPage(null); if (k === 'semana') ui.openDay(null); ui.setTab(k); }}>
             {icon}
             {label}
-          </button>
-        ))}
+          </button>,
+        ])}
       </nav>
       {o?.type === 'capture' && <CaptureSheet kind={o.kind} context={o.context} dump={o.dump} />}
       {o?.type === 'late' && <LateSheet date={o.date} />}

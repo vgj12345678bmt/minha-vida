@@ -26,6 +26,7 @@ async function run(name, ctxOpts, time) {
   const ctx = await browser.newContext(ctxOpts);
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const step = async (n, fn) => { try { await fn(); console.log('ok  ', name, n); } catch (e) { console.log('FAIL', name, n, '-', e.message.split('\n')[0]); errors.push(n); await page.screenshot({ path: `${shots}/study-fail-${errors.length}.png` }).catch(() => {}); } };
@@ -34,7 +35,7 @@ async function run(name, ctxOpts, time) {
   await step('onboarding', async () => {
     await page.getByText('Que horas você quer acordar?').waitFor();
     await page.getByRole('button', { name: 'Começar' }).click();
-    if (!FILE) await page.getByRole('button', { name: 'Acordei' }).click();
+    if (!FILE) await page.getByRole('button', { name: 'Levantei' }).click();
   });
   await step('importar o plano pelo arquivo', async () => {
     await page.getByRole('button', { name: 'Mais', exact: true }).click();
@@ -110,7 +111,7 @@ async function run(name, ctxOpts, time) {
   await step('dia seguinte: pendências continuam e Reorganizar remarca', async () => {
     await page.clock.runFor(24 * 3600 * 1000);
     await page.reload();
-    await page.getByRole('button', { name: 'Acordei' }).click();
+    await page.getByRole('button', { name: 'Levantei' }).click();
     await page.getByText(/Ficaram \d tarefas de ontem/).waitFor();
     await page.getByRole('button', { name: 'Reorganizar pendências' }).click();
     await page.getByText(/remarcada/).first().waitFor();
@@ -119,13 +120,13 @@ async function run(name, ctxOpts, time) {
   await page.screenshot({ path: `${shots}/${name}-amanha.png`, fullPage: true });
   await step('mapa das metas em Objetivos', async () => {
     await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
-    await page.getByText('Meta de estudo').first().waitFor();
-    await page.getByText(/Curso Um · agora/).waitFor();
-    await page.getByText('Codex: enviar, testar, corrigir').waitFor();
+    await page.locator('.goallist').getByText('Meta de estudo').first().waitFor();
+    await page.locator('.goallist').getByText(/temas$/).first().waitFor();
+    await page.locator('.goalscene').waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-mapa.png`, fullPage: true });
   await step('copiar meu progresso', async () => {
-    await page.getByText('Curso Um · agora').click();
+    await page.locator('.goallist').getByText('Meta de estudo').first().click();
     await page.getByRole('button', { name: 'Copiar meu progresso' }).click();
     await page.getByText(/Progresso copiado|Não consegui copiar/).waitFor();
   });

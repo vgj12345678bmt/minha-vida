@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StudyCard } from '../components/Study';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { formatDuration, formatMinutes } from '../../core/dates';
+import { formatDuration, formatMinutes, h12, tsOf } from '../../core/dates';
 import { currentFocus } from '../../core/plan';
 import { computeTimer } from '../../core/timer';
 import type { PlanBlock, Settings } from '../../core/types';
@@ -11,6 +11,9 @@ import { Sheet } from '../components/Sheet';
 import { IconCheck } from '../icons';
 import { useDayEvents, useNow, usePersistent } from '../hooks';
 import { useUI } from '../ui';
+import { IdxRow, LineBar, MinuteSteps } from '../components/Book';
+import { allPhrases, drawPhrase, momentOf, phraseText } from '../../core/phrases';
+import { markSeen } from '../../db/phrases';
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
 
@@ -56,32 +59,32 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
     return sinceLast > Math.max(avg * 3, 3 * 60000) ? Math.round(sinceLast / 60000) : null;
   })();
   const startedAt = t.startedAt ? new Date(t.startedAt).toTimeString().slice(0, 5) : b.start;
-  const CIRC = 2 * Math.PI * 92;
+  void IconCheck;
+
+  const elapsedMin = t.activeMs / 60000;
+  const leftMin = Math.max(0, Math.ceil((plannedMs - t.activeMs) / 60000));
+  const sub = b.category === 'estudo' && b.courseId ? undefined : b.firstStep;
 
   return (
-    <div>
-      <div className="top">
-        <div>
-          <div className="sub" style={{ marginTop: 0 }}>{paused ? `Pausado há ${formatMinutes((now - (t.lastPauseAt ?? now)) / 60000)}` : `Fazendo agora · começou ${startedAt}`}</div>
-        </div>
+    <div className="fazendo">
+      <div className="fzhead">
+        <i>{paused ? 'Pausado' : 'Fazendo agora'}</i>
+        <span>{paused ? `há ${formatMinutes((now - (t.lastPauseAt ?? now)) / 60000)}` : `começou ${h12(startedAt)}`}</span>
       </div>
+      <button className="fztitle" onClick={() => ui.open({ type: 'block', date, blockId: b.id })}>{b.title}</button>
+      {sub && <p className="fzsub">{sub}</p>}
 
       <div className="cols">
         <div>
-          <div className="focus on" style={{ textAlign: 'center' }}>
-            <button className="h2btn" onClick={() => ui.open({ type: 'block', date, blockId: b.id })}>{b.title}</button>
-            <div className="ring">
-              <svg viewBox="0 0 210 210" width="210" height="210" aria-hidden="true">
-                <circle cx="105" cy="105" r="92" fill="none" stroke="#ffffff" strokeWidth="12" />
-                <circle cx="105" cy="105" r="92" fill="none" stroke={over > 0 ? '#c77d4a' : paused ? '#9aa8a0' : '#3f6b57'} strokeWidth="12" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={CIRC * (1 - frac)} transform="rotate(-90 105 105)" />
-              </svg>
-              <div className="in">
-                <b>{formatDuration(t.activeMs)}</b>
-                <span>{over > 0 ? `${formatMinutes(over / 60000)} além do previsto` : `faltam ${formatMinutes((plannedMs - t.activeMs) / 60000)}`}</span>
-              </div>
+          <MinuteSteps total={b.duration} elapsed={elapsedMin} />
+          <div className="nowcard fzcard">
+            <div className="nowsub" style={{ color: 'var(--ink)', fontSize: 22 }}>
+              <span style={{ fontFamily: 'var(--title)' }}>{over > 0 ? `${formatMinutes(over / 60000)} além do previsto` : leftMin <= 1 ? 'Falta 1 min' : `Faltam ${formatMinutes(leftMin)}`}</span>
+              <span className="meta" style={{ fontSize: 16 }}>de {b.duration}</span>
             </div>
-            {units && <p className="meta" style={{ marginBottom: 4 }}>{capital(units.label)}: {units.done}{units.target ? ` de ${units.target}` : ''}</p>}
-            <div className="btnrow two">
+            <LineBar frac={frac} />
+            {units && <p className="meta" style={{ margin: '-6px 0 10px' }}>{capital(units.label)}: {units.done}{units.target ? ` de ${units.target}` : ''}</p>}
+            <div className="btnrow two" style={{ marginTop: 0 }}>
               {paused ? (
                 <button className="btn primary" onClick={() => ui.run(() => A.resumeBlock(date, b.id), 'Voltou')}>Voltei</button>
               ) : (
@@ -91,7 +94,10 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
                 Concluí
               </button>
             </div>
+            <span className="meta" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>{formatDuration(t.activeMs)} até agora</span>
           </div>
+
+          <PhraseLine settings={settings} block={b} restart={!!t.startedAt && t.startedAt - tsOf(date, b.start, settings.dayStartHour) > 20 * 60000} />
 
           {over > 0 && !paused && (
             <div className="note" style={{ marginBottom: 12 }}>
@@ -112,14 +118,15 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
               </div>
             </div>
           )}
+
+          <div className="chips" style={{ justifyContent: 'center', margin: '4px 0 16px' }}>
+            <button className="chip" onClick={() => ui.open({ type: 'capture', kind: 'duvida', context: b.title })}>Guardar dúvida</button>
+            <button className="chip" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
+          </div>
         </div>
 
         <div>
           {b.category === 'estudo' && <StudyCard date={date} compact />}
-          <div className="grid2" style={{ marginBottom: 12 }}>
-            <button className="tile" style={{ alignItems: 'center', justifyContent: 'center' }} onClick={() => ui.open({ type: 'capture', kind: 'duvida', context: b.title })}><b style={{ color: 'var(--ink)' }}>Guardar dúvida</b></button>
-            <button className="tile" style={{ alignItems: 'center', justifyContent: 'center' }} onClick={() => ui.open({ type: 'capture', kind: 'ideia', context: b.title })}><b style={{ color: 'var(--ink)' }}>Guardar ideia</b></button>
-          </div>
 
           {(b.category === 'estudo' || units) && (
             <div className="card row" style={{ marginBottom: 12 }}>
@@ -141,14 +148,13 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
           )}
 
           {f.next && (
-            <div className="row" style={{ gap: 10, margin: '4px 4px 12px' }}>
-              <span className="meta" style={{ width: 52 }}>Depois</span>
-              <span className="ttl" style={{ fontSize: 15 }}>{f.next.start} · {f.next.title}</span>
+            <div className="idx" style={{ margin: '0 4px 8px' }}>
+              <IdxRow time={h12(f.next.start)} name={`Depois: ${f.next.title}`} />
             </div>
           )}
 
           <div className="linkrow">
-            <button className="link" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
+            <button className="link" onClick={() => ui.open({ type: 'capture', kind: 'ideia', context: b.title })}>Guardar ideia</button>
           </div>
           {'wakeLock' in navigator && (
             <label className="row meta" style={{ marginTop: 14, justifyContent: 'center' }}>
@@ -160,6 +166,29 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
 
       {pauseSheet && <PauseSheet blockId={pauseSheet} onClose={() => setPauseSheet(null)} />}
     </div>
+  );
+}
+
+/** Uma frase pequena, do momento, sem repetir até passar por todas. */
+function PhraseLine({ settings, block, restart }: { settings: Settings; block: PlanBlock; restart: boolean }) {
+  const [pick, setPick] = usePersistent<string | null>(`phrase:${block.id}:${block.start}`, null);
+  const st = settings.phrases;
+  const m = momentOf(block.category, new Date().getHours(), { restart, firstOfDay: block.kind === 'anchor' && block.category === 'autocuidado' });
+  useEffect(() => {
+    if (pick) return;
+    const { phrase, seen } = drawPhrase(st, m, Date.now() % 9973);
+    if (phrase) {
+      setPick(phrase.id);
+      markSeen(m, seen).catch(() => {});
+    }
+  }, [pick, m, st, setPick]);
+  const p = allPhrases(st).find((x) => x.id === pick && !(st?.off ?? []).includes(x.id));
+  if (!p) return null;
+  return (
+    <p className="phrase">
+      {phraseText(p)}
+      {p.credito && <span>{p.credito}</span>}
+    </p>
   );
 }
 

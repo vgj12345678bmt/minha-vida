@@ -75,6 +75,9 @@ export interface StudyFile {
   groups: string[];
   days: StudyDay[];
   items: (Omit<StudyItem, 'originalDate' | 'status'> & { date: string })[];
+  /** opcionais, só no arquivo privado dela: nome do destino da rua em Objetivos e frases pessoais */
+  hospital?: string;
+  frases?: { id: string; momento: string; texto: string; credito?: string }[];
 }
 
 export const STUDY_DEFAULT_OVERLOAD = 360;

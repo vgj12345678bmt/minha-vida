@@ -1,3 +1,5 @@
+import { allPhrases, MOMENT_LABEL, MOMENTS, phraseText, type Moment } from '../../../core/phrases';
+import { addMyPhrase, removeMyPhrase, togglePhrase } from '../../../db/phrases';
 // Revisões e ajustes: tempo real (previsto × realizado), revisão semanal, rotinas (modelos), dados e preferências.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -13,12 +15,12 @@ import { useUI } from '../../ui';
 import { Ajustes, Dados, Rotinas } from '../MinhaVida';
 
 export function AjustesPage({ settings, today }: { settings: Settings; today: string }) {
-  const [tab, setTab] = usePersistent<'tempo' | 'semana' | 'rotinas' | 'dados' | 'prefs'>('adjTab', 'tempo');
+  const [tab, setTab] = usePersistent<'tempo' | 'semana' | 'rotinas' | 'dados' | 'prefs' | 'frases'>('adjTab', 'tempo');
   return (
     <div>
-      <PageHead title="Revisões e ajustes" />
+      <PageHead title="Ajustes" />
       <div className="chips scroll" style={{ marginBottom: 16 }}>
-        {([['tempo', 'Tempo real'], ['semana', 'Revisão semanal'], ['rotinas', 'Modelos de dia'], ['dados', 'Dados e backup'], ['prefs', 'Preferências']] as const).map(([k, l]) => (
+        {([['tempo', 'Tempo real'], ['semana', 'Revisão semanal'], ['rotinas', 'Modelos de dia'], ['frases', 'Minhas frases'], ['dados', 'Cópia de segurança'], ['prefs', 'Preferências']] as const).map(([k, l]) => (
           <button key={k} className={`chip${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -27,6 +29,7 @@ export function AjustesPage({ settings, today }: { settings: Settings; today: st
       {tab === 'rotinas' && <Rotinas settings={settings} />}
       {tab === 'dados' && <Dados settings={settings} today={today} />}
       {tab === 'prefs' && <Prefs settings={settings} />}
+      {tab === 'frases' && <Frases settings={settings} />}
     </div>
   );
 }
@@ -143,6 +146,52 @@ function Prefs({ settings }: { settings: Settings }) {
         <button className="btn primary" onClick={() => ui.run(() => A.saveSettings({ name: name.trim() || undefined, challengesPerDay: n, challengeAreas: mine.split('\n').map((x) => x.trim()).filter(Boolean) }), 'Preferências salvas')}>Salvar</button>
       </div>
       <div><Ajustes settings={settings} /></div>
+    </div>
+  );
+}
+
+/** Minhas frases: tirar, devolver e acrescentar. Elas aparecem só em "Fazendo agora", uma por vez. */
+function Frases({ settings }: { settings: Settings }) {
+  const ui = useUI();
+  const [m, setM] = usePersistent<Moment>('frases:m', 'começar');
+  const [txt, setTxt] = useState('');
+  const [cred, setCred] = useState('');
+  const st = settings.phrases;
+  const off = new Set(st?.off ?? []);
+  const list = allPhrases(st).filter((p) => p.momento === m);
+  return (
+    <div className="cols">
+      <div>
+        <p className="sub" style={{ marginBottom: 12 }}>Aparece uma, pequena, quando você começa uma atividade. Não repete até passar por todas do momento.</p>
+        <div className="chips scroll" style={{ marginBottom: 12 }}>
+          {MOMENTS.map((k) => <button key={k} className={`chip${m === k ? ' on' : ''}`} onClick={() => setM(k)}>{MOMENT_LABEL[k]}</button>)}
+        </div>
+        <div className="list">
+          {list.map((p) => (
+            <div key={p.id} className="li" style={{ alignItems: 'flex-start', opacity: off.has(p.id) ? 0.5 : 1 }}>
+              <div className="grow">
+                <div style={{ fontStyle: 'italic', lineHeight: 1.35 }}>{phraseText(p)}</div>
+                {p.credito && <div className="meta">{p.credito}</div>}
+              </div>
+              {p.mine ? (
+                <button className="btn ghost small" onClick={() => ui.run(() => removeMyPhrase(p.id), 'Frase apagada')}>Apagar</button>
+              ) : (
+                <button className="btn ghost small" onClick={() => ui.run(() => togglePhrase(p.id), off.has(p.id) ? 'Frase de volta' : 'Frase tirada')}>{off.has(p.id) ? 'Devolver' : 'Tirar'}</button>
+              )}
+            </div>
+          ))}
+          {!list.length && <p className="empty">Nenhuma frase neste momento ainda.</p>}
+        </div>
+      </div>
+      <div>
+        <div className="card" style={{ marginTop: 14 }}>
+          <span className="label">Acrescentar uma frase</span>
+          <textarea style={{ marginTop: 8, minHeight: 80 }} placeholder="Escreva a frase" value={txt} onChange={(e) => setTxt(e.target.value)} />
+          <input type="text" style={{ marginTop: 8 }} placeholder="De quem é (opcional)" value={cred} onChange={(e) => setCred(e.target.value)} />
+          <p className="meta" style={{ marginTop: 8 }}>Entra em “{MOMENT_LABEL[m]}”.</p>
+          <button className="btn primary wide" style={{ marginTop: 10 }} disabled={!txt.trim()} onClick={() => ui.run(async () => { const u = await addMyPhrase({ momento: m, texto: txt.trim(), credito: cred.trim() || undefined }); setTxt(''); setCred(''); return u; }, 'Frase guardada')}>Guardar frase</button>
+        </div>
+      </div>
     </div>
   );
 }

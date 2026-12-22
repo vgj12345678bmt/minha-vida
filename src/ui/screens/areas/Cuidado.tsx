@@ -1,7 +1,7 @@
 // Autocuidado (rotinas guiadas, cuidados periódicos) e Medicações + estoque.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, longDate } from '../../../core/dates';
+import { addDays, longDate, h12, clock12 } from '../../../core/dates';
 import { newId } from '../../../core/ids';
 import { pendingDoseSlots } from '../../../core/plan';
 import type { CareCycle, CareRoutine, Medication, Product, Settings, StockLevel } from '../../../core/types';
@@ -107,7 +107,7 @@ function RoutineSheet({ r, products, today, onClose }: { r: Partial<CareRoutine>
           <>
             <span className="label">Usar hoje em</span>
             <div className="chips">
-              {careBlocks.map((b) => <button key={b.id} className="chip" onClick={() => ui.run(() => A.updateBlock(today, b.id, { routineId: r.id }), `Ligada a ${b.title}`)}>{b.start} · {b.title}</button>)}
+              {careBlocks.map((b) => <button key={b.id} className="chip" onClick={() => ui.run(() => A.updateBlock(today, b.id, { routineId: r.id }), `Ligada a ${b.title}`)}>{h12(b.start)} · {b.title}</button>)}
             </div>
           </>
         )}
@@ -154,7 +154,7 @@ function Cycles({ today }: { today: string }) {
               <div className="grow">
                 <div className="ttl">{c.name}</div>
                 <div className="meta">
-                  {c.stage === 'confirmado' && appt ? `Marcado: ${longDate(appt.date)} às ${appt.start}` : c.stage === 'pedido' ? 'Aguardando resposta' : c.stage === 'marcar' ? 'Precisa marcar' : d.dueDate ? `Próxima: ${new Date(d.dueDate + 'T12:00').toLocaleDateString('pt-BR')}` : 'Sem registro ainda'}
+                  {c.stage === 'confirmado' && appt ? `Marcado: ${longDate(appt.date)} às ${h12(appt.start)}` : c.stage === 'pedido' ? 'Aguardando resposta' : c.stage === 'marcar' ? 'Precisa marcar' : d.dueDate ? `Próxima: ${new Date(d.dueDate + 'T12:00').toLocaleDateString('pt-BR')}` : 'Sem registro ainda'}
                 </div>
               </div>
               {(d.due && c.stage === 'ok') && <span className="badge warn">Hora de marcar</span>}
@@ -251,7 +251,7 @@ export function MedsEstoquePage({ settings, today }: { settings: Settings; today
   const [tab, setTab] = usePersistent<'meds' | 'estoque'>('medTab', 'meds');
   return (
     <div>
-      <PageHead title="Medicações e estoque" sub="Tomei em um toque, reposição antes de acabar" />
+      <PageHead title="Remédios e estoque" sub="Tomei em um toque, reposição antes de acabar" />
       <div className="seg" style={{ marginBottom: 16 }}>
         <button className={tab === 'meds' ? 'on' : ''} onClick={() => setTab('meds')}>Medicações</button>
         <button className={tab === 'estoque' ? 'on' : ''} onClick={() => setTab('estoque')}>Produtos</button>
@@ -274,7 +274,7 @@ function MedsList({ settings, today }: { settings: Settings; today: string }) {
       <div>
         {slots.map((s) => (
           <button key={s.time} className="card tap" style={{ marginBottom: 10 }} onClick={() => ui.run(() => A.logDose(s), `Registrado: ${s.meds.map((m) => m.name).join(', ')}`)}>
-            <span className="label">Dose das {s.time}</span>
+            <span className="label">Dose das {h12(s.time)}</span>
             <div className="row" style={{ marginTop: 4 }}><div className="grow ttl">{s.meds.map((m) => m.name).join(', ')}</div><span className="btn small primary">Tomei</span></div>
           </button>
         ))}
@@ -284,7 +284,7 @@ function MedsList({ settings, today }: { settings: Settings; today: string }) {
             <div className="list">
               {taken.map((e) => (
                 <div key={e.id} className="li">
-                  <div className="grow"><div className="ttl">{String(e.data?.name)}</div><div className="meta">dose das {String(e.data?.time)} · registrada às {new Date(e.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></div>
+                  <div className="grow"><div className="ttl">{String(e.data?.name)}</div><div className="meta">dose das {h12(String(e.data?.time ?? ''))} · registrada às {clock12(e.ts)}</div></div>
                   <button className="link" onClick={() => ui.run(() => A.undoEvent(e.id), 'Registro desfeito')}>Desfazer</button>
                 </div>
               ))}

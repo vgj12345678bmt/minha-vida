@@ -1,7 +1,7 @@
 // Plano de estudos na tela Hoje: uma tarefa por vez, o resto recolhido.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayWord, formatMinutes } from '../../core/dates';
+import { addDays, dayWord, formatMinutes, h12 } from '../../core/dates';
 import { isOpen, itemsOn, leftMin, loadOf, nextTask, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
 import { db } from '../../db/db';
 import * as S from '../../db/study';
@@ -82,7 +82,7 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
           </button>
           <p>
             {t.status === 'parcial' ? `Retomar de: ${t.stoppedAt ?? 'onde parou'} · faltam ${formatMinutes(leftMin(t))}` : formatMinutes(t.minutes)}
-            {t.time ? ` · às ${t.time}` : ''}
+            {t.time ? ` · às ${h12(t.time)}` : ''}
             {t.kind !== 'projeto' && t.pergunta ? ` · ${t.pergunta}` : ''}
           </p>
           <Subtasks item={t} />
@@ -151,7 +151,7 @@ export function StudyList({ items, onOpen, date, showDate, plain }: { items: Stu
                 {i.status === 'feito' && <IconCheck />}
               </button>
               <button className="grow studyrow" onClick={() => onOpen(i)}>
-                <span className="ttl">{i.time ? <b className="studytime">{i.time}</b> : null}{taskTitle(i)}</span>
+                <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{taskTitle(i)}</span>
                 <span className="meta">
                   {i.id} · {formatMinutes(leftMin(i) || i.minutes)}
                   {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}

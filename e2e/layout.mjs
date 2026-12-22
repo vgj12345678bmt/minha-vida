@@ -77,15 +77,15 @@ async function run(label, opts) {
   await page.clock.install({ time: new Date('2026-12-21T10:05:00-04:00') });
   await page.goto(URL);
   await page.getByRole('button', { name: 'Começar' }).click();
-  await page.getByRole('button', { name: 'Acordei' }).click().catch(() => {});
+  await page.getByRole('button', { name: 'Levantei' }).click().catch(() => {});
   await scan(page, `${label} Hoje`);
-  await openAndScan(page, `${label} Hoje`, ['Mudar horário', 'Preciso de ajuda', /^Água/]);
+  await openAndScan(page, `${label} Hoje`, ['Mudar horário', 'Preciso de ajuda', 'Ver o dia inteiro']);
   for (const tab of ['Semana', 'Objetivos']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
     await scan(page, `${label} ${tab}`);
     await openAndScan(page, `${label} ${tab}`, ['+ Novo', /^\+ /]);
   }
-  const pages = ['Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Dinheiro', 'Ideias e pendências', 'Ajustes'];
+  const pages = ['Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Dinheiro', 'Ideias', 'Ajustes'];
   for (const p of pages) {
     await page.getByRole('button', { name: 'Mais', exact: true }).click();
     await page.getByRole('button', { name: new RegExp('^' + p) }).first().click();
