@@ -1,0 +1,123 @@
+// Ações do plano de estudos. Toda escrita devolve um "Desfazer".
+import { closeDay, enforceSequence, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
+import type { Undo } from './actions';
+import { db } from './db';
+
+async function snapshot(ids: string[]): Promise<Undo> {
+  const before = (await db.studyItems.bulkGet(ids)).filter(Boolean) as StudyItem[];
+  return async () => {
+    await db.studyItems.bulkPut(before);
+  };
+}
+
+export async function importStudyFile(raw: unknown): Promise<{ count: number; study: number; kept: number; undo: Undo }> {
+  const f = validateStudyFile(raw);
+  const existing = await db.studyItems.toArray();
+  const prevMeta = await db.studyMeta.get('main');
+  const merged = mergeStudy(f, existing);
+  const meta: StudyMeta = {
+    id: 'main',
+    deadline: f.deadline,
+    protected: f.protected,
+    goals: f.goals,
+    courses: f.courses,
+    groups: f.groups,
+    days: f.days,
+    importedAt: Date.now(),
+    overloadMin: prevMeta?.overloadMin ?? STUDY_DEFAULT_OVERLOAD,
+  };
+  const ids = new Set(merged.map((i) => i.id));
+  const removed = existing.filter((i) => !ids.has(i.id));
+  await db.transaction('rw', db.studyItems, db.studyMeta, async () => {
+    await db.studyItems.bulkPut(merged);
+    if (removed.length) await db.studyItems.bulkDelete(removed.map((i) => i.id));
+    await db.studyMeta.put(meta);
+  });
+  const kept = existing.filter((i) => ids.has(i.id) && (i.status !== 'pendente' || i.date !== i.originalDate)).length;
+  return {
+    count: merged.length,
+    study: merged.filter((i) => i.kind === 'aula' || i.kind === 'avulso').length,
+    kept,
+    undo: async () => {
+      await db.transaction('rw', db.studyItems, db.studyMeta, async () => {
+        await db.studyItems.clear();
+        await db.studyItems.bulkPut(existing);
+        if (prevMeta) await db.studyMeta.put(prevMeta);
+        else await db.studyMeta.delete('main');
+      });
+    },
+  };
+}
+
+async function patch(id: string, p: Partial<StudyItem>): Promise<Undo> {
+  const undo = await snapshot([id]);
+  const it = await db.studyItems.get(id);
+  if (!it) throw new Error('Tarefa não encontrada.');
+  await db.studyItems.put({ ...it, ...p });
+  return undo;
+}
+
+export const markDone = (id: string) => patch(id, { status: 'feito', doneAt: Date.now(), skippedOn: undefined });
+
+export const markPending = (id: string) => patch(id, { status: 'pendente', doneAt: undefined, minutesLeft: undefined, stoppedAt: undefined });
+
+export const stoppedHere = (id: string, where: string, minutesLeft: number) =>
+  patch(id, { status: 'parcial', stoppedAt: where.trim() || undefined, minutesLeft: Math.max(1, Math.round(minutesLeft)), skippedOn: undefined });
+
+/** "Não fiz": continua pendente; só sai do destaque de hoje. */
+export const notToday = (id: string, today: string) => patch(id, { skippedOn: today });
+
+export const setStage = (id: string, stage: string | undefined) => patch(id, { stage, stageAt: stage ? Date.now() : undefined });
+
+/** Muda a data à mão (registrando a data anterior). Mantém a ordem das aulas. */
+export async function moveTo(id: string, date: string): Promise<Undo> {
+  const all = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  const undo = await snapshot(all.map((i) => i.id));
+  const it = all.find((i) => i.id === id);
+  if (!it || it.date === date) return undo;
+  it.moves = [...(it.moves ?? []), { from: it.date, to: date, at: Date.now() }];
+  it.date = date;
+  if (meta) enforceSequence(all, meta, Date.now());
+  await db.studyItems.bulkPut(all);
+  return undo;
+}
+
+/** Fecha o dia: redistribui o que ficou sem confirmação. */
+export async function closeStudyDay(date: string): Promise<{ result: CloseResult; undo: Undo }> {
+  const all = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  if (!meta) throw new Error('Importe o plano de estudos primeiro.');
+  const result = closeDay(all, meta, date);
+  const changed = result.items.filter((i, k) => i.date !== all[k].date || i.skippedOn !== all[k].skippedOn);
+  await db.studyItems.bulkPut(changed);
+  return {
+    result,
+    undo: async () => {
+      await db.studyItems.bulkPut(all.filter((i) => changed.some((c) => c.id === i.id)));
+    },
+  };
+}
+
+export async function setOverload(min: number): Promise<Undo> {
+  const meta = await db.studyMeta.get('main');
+  if (!meta) return async () => {};
+  await db.studyMeta.put({ ...meta, overloadMin: min });
+  return async () => {
+    await db.studyMeta.put(meta);
+  };
+}
+
+/** Apaga só o plano de estudos (o resto do app continua). */
+export async function removeStudyPlan(): Promise<Undo> {
+  const items = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  await db.transaction('rw', db.studyItems, db.studyMeta, async () => {
+    await db.studyItems.clear();
+    await db.studyMeta.clear();
+  });
+  return async () => {
+    await db.studyItems.bulkPut(items);
+    if (meta) await db.studyMeta.put(meta);
+  };
+}

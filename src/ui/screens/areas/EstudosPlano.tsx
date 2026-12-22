@@ -1,0 +1,204 @@
+// Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
+import { useMemo, useRef, useState } from 'react';
+import { dayWord, formatMinutes, weekdayName } from '../../../core/dates';
+import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, type StudyItem } from '../../../core/study';
+import * as S from '../../../db/study';
+import { usePersistent } from '../../hooks';
+import { StudyList, StudySheet, useStudy } from '../../components/Study';
+import { useUI } from '../../ui';
+
+type View = 'cursos' | 'avulsos' | 'projeto' | 'dias';
+type Filter = 'todos' | 'pendentes' | 'essencial' | 'complementar' | 'feitos';
+const FILTERS: [Filter, string][] = [['pendentes', 'Pendentes'], ['todos', 'Todos'], ['essencial', 'Essenciais'], ['complementar', 'Complementares'], ['feitos', 'Feitos']];
+
+export function Ring({ pct, size = 74 }: { pct: number; size?: number }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="ringbox" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 74 74" style={{ width: size, height: size }} aria-hidden="true">
+        <circle cx="37" cy="37" r={r} fill="none" stroke="#e4e3dc" strokeWidth="7" />
+        <circle cx="37" cy="37" r={r} fill="none" stroke="var(--accent)" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(c * Math.min(100, pct)) / 100} ${c}`} />
+      </svg>
+      <b style={{ fontSize: size < 60 ? 13 : 17 }}>{pct}%</b>
+    </div>
+  );
+}
+
+export function ImportStudy({ again }: { again?: boolean }) {
+  const ui = useUI();
+  const ref = useRef<HTMLInputElement>(null);
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const raw = JSON.parse(await f.text());
+      const r = await S.importStudyFile(raw);
+      ui.toast(`${r.study} temas e ${r.count - r.study} tarefas do projeto e revisões importados${r.kept ? ` · ${r.kept} com progresso preservado` : ''}`, r.undo);
+    } catch (e) {
+      ui.toast(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Não consegui ler este arquivo.');
+    }
+    if (ref.current) ref.current.value = '';
+  };
+  return (
+    <>
+      <input ref={ref} type="file" accept=".json,application/json" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+      {again ? (
+        <button className="btn small" onClick={() => ref.current?.click()}>Importar de novo</button>
+      ) : (
+        <div className="card soft">
+          <span className="label">Plano de estudos</span>
+          <div className="ttl" style={{ marginTop: 4 }}>Importar meu plano</div>
+          <p className="meta">Escolha o arquivo do seu plano (.json). Ele fica só neste aparelho e entra no seu backup. Importar de novo não apaga o que você já marcou.</p>
+          <button className="btn primary" style={{ marginTop: 10 }} onClick={() => ref.current?.click()}>Escolher arquivo</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function applyFilter(list: StudyItem[], f: Filter, q: string) {
+  const n = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const qq = n(q.trim());
+  return list.filter((i) => {
+    if (f === 'pendentes' && !isOpen(i)) return false;
+    if (f === 'feitos' && isOpen(i)) return false;
+    if (f === 'essencial' && i.priority !== 'essencial') return false;
+    if (f === 'complementar' && i.priority !== 'complementar') return false;
+    if (qq && !n(`${i.id} ${i.title} ${(i.topicos ?? []).join(' ')}`).includes(qq)) return false;
+    return true;
+  });
+}
+
+export function EstudosPlano({ today }: { today: string }) {
+  const ui = useUI();
+  const { items, meta, ready } = useStudy();
+  const [view, setView] = usePersistent<View>('study:view', 'cursos');
+  const [filter, setFilter] = usePersistent<Filter>('study:filter', 'pendentes');
+  const [q, setQ] = useState('');
+  const [openSec, setOpenSec] = usePersistent<string | null>('study:open', null);
+  const [detail, setDetail] = useState<StudyItem | null>(null);
+  const [dayOpen, setDayOpen] = useState<string | null>(null);
+  const study = useMemo(() => items.filter(isStudy), [items]);
+  if (!ready) return null;
+  if (!meta || !items.length) return <ImportStudy />;
+
+  const p = progressOf(study);
+  const rz = items.filter((i) => i.kind === 'projeto');
+  const exp = expectedBy(study, today);
+  const copy = async () => {
+    const txt = progressText(items, meta, today);
+    try {
+      await navigator.clipboard.writeText(txt);
+      ui.toast('Progresso copiado. Cole na conversa com o Claude.');
+    } catch {
+      ui.toast('Não consegui copiar automaticamente.');
+    }
+  };
+  const fmt = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+
+  const sections: [string, StudyItem[]][] =
+    view === 'cursos'
+      ? meta.courses.map((c) => [c, study.filter((i) => i.course === c).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))])
+      : view === 'avulsos'
+        ? meta.groups.map((g) => [g, study.filter((i) => i.kind === 'avulso' && i.group === g).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)])
+        : [];
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="studyhead">
+          <Ring pct={p.pct} />
+          <div>
+            <span className="label">Até {fmt(meta.deadline)}</span>
+            <div className="ttl" style={{ marginTop: 2 }}>{p.done} de {p.total} temas feitos</div>
+            <div className="meta">{formatMinutes(p.doneMin)} de {formatMinutes(p.min)} · Projeto {rz.filter((i) => !isOpen(i)).length} de {rz.length}</div>
+            <div className="meta">Pelo plano original, até hoje seriam {exp}%.</div>
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn small primary" onClick={copy}>Copiar meu progresso</button>
+          <ImportStudy again />
+        </div>
+      </div>
+
+      <div className="seg" role="tablist">
+        {(['cursos', 'avulsos', 'projeto', 'dias'] as View[]).map((v) => (
+          <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ cursos: 'Cursos', avulsos: 'Avulsos', projeto: 'Projeto', dias: 'Dias' }[v]}</button>
+        ))}
+      </div>
+
+      {view !== 'dias' && view !== 'projeto' && (
+        <>
+          <div className="chips scroll">
+            {FILTERS.map(([k, l]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}
+          </div>
+          <input type="search" placeholder="Buscar tema, código ou tópico" value={q} onChange={(e) => setQ(e.target.value)} />
+        </>
+      )}
+
+      {sections.map(([name, list]) => {
+        const shown = applyFilter(list, filter, q);
+        const pr = progressOf(list);
+        const open = openSec === name || q.trim().length > 1;
+        if (q.trim() && !shown.length) return null;
+        return (
+          <div key={name} className="card">
+            <button className="tap studysec" style={{ background: 'none', border: 0, padding: 0, width: '100%', textAlign: 'left' }} onClick={() => setOpenSec(open && openSec === name ? null : name)}>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <span className="ttl">{name}</span>
+                <span className="meta">{pr.done}/{pr.total}</span>
+              </div>
+              <div className="progress"><div style={{ width: `${pr.pct}%` }} /></div>
+            </button>
+            {open && (shown.length ? <StudyList items={shown} onOpen={setDetail} date={today} showDate /> : <p className="meta">Nada neste filtro.</p>)}
+          </div>
+        );
+      })}
+
+      {view === 'projeto' && (
+        <div className="card">
+          <p className="meta" style={{ marginTop: 0 }}>Planejar, aplicar ao projeto e mandar ao Codex são passos separados. Só fica feito quando você marcar.</p>
+          {(['planejar', 'aplicar', 'executar'] as const).map((st) => {
+            const l = rz.filter((i) => i.step === st);
+            const next = l.filter(isOpen).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order).slice(0, 5);
+            return (
+              <div key={st} style={{ marginTop: 10 }}>
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <span className="grouplabel">{{ planejar: 'Planejar', aplicar: 'Aplicar ao projeto', executar: 'Codex: enviar, testar e corrigir' }[st]}</span>
+                  <span className="meta">{l.length - l.filter(isOpen).length}/{l.length}</span>
+                </div>
+                <StudyList items={next} onOpen={setDetail} date={today} showDate />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {view === 'dias' && (
+        <div className="card">
+          <p className="meta" style={{ marginTop: 0 }}>Carga que falta em cada dia até o prazo. Dias acima de {formatMinutes(meta.overloadMin)} aparecem como cheios: nada é escondido.</p>
+          {viableDays(meta, today).map((d) => {
+            const day = itemsOn(items, d);
+            const total = day.reduce((s, i) => s + i.minutes, 0);
+            const left = loadOf(items, d);
+            const over = left > meta.overloadMin;
+            const max = Math.max(total, meta.overloadMin, 1);
+            return (
+              <div key={d}>
+                <button className={`daybar${over ? ' over' : ''}`} onClick={() => setDayOpen(dayOpen === d ? null : d)}>
+                  <span className="d">{d === today ? 'Hoje' : `${weekdayName(d).slice(0, 3)} ${fmt(d)}`}</span>
+                  <span className="bar2"><i style={{ width: `${((total - left) / max) * 100}%` }} /><i className="p" style={{ width: `${(left / max) * 100}%` }} /></span>
+                  <span className="n">{formatMinutes(left)}{over ? ' · cheio' : ''}</span>
+                </button>
+                {dayOpen === d && <div style={{ padding: '6px 0 10px' }}><StudyList items={day} onOpen={setDetail} date={today} /></div>}
+              </div>
+            );
+          })}
+          {items.some((i) => isOpen(i) && i.date < today) && <p className="note">Há tarefas de dias anteriores ainda pendentes. Use "Reorganizar pendências" na tela Hoje.</p>}
+        </div>
+      )}
+      <p className="meta" style={{ textAlign: 'center' }}>Plano importado em {fmt(new Date(meta.importedAt).toISOString().slice(0, 10))} · {dayWord(today, today)}</p>
+      {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={today} onClose={() => setDetail(null)} />}
+    </div>
+  );
+}

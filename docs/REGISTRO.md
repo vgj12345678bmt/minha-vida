@@ -4,7 +4,7 @@ Leia este arquivo antes de qualquer trabalho novo. Atualize-o ao fim de cada eta
 
 ## Ponto exato de retomada
 
-- **Fase atual:** versão 4 (21/12, depois da avaliação detalhada "MELHORE O APP" da usuária).
+- **Fase atual:** versão 5 (abaixo). Versão 4 (21/12, depois da avaliação detalhada "MELHORE O APP" da usuária).
   - Skin picking retirado do plano por decisão dela: sem Percebi, gatilhos ou alternativas (eventos antigos 'percebi' ficam no banco, invisíveis).
   - Três regras permanentes: (1) o app funciona mesmo sem planejamento; (2) quanto mais caótico o momento, mais simples a tela; (3) saber o que fazer agora em menos de 5 s.
   - Hoje com contexto de horário (`currentFocus` em core/plan.ts): atividade muito atrasada (`missedAfter`) sai do "agora" e vai para o cartão **Vamos retomar?**; a partir de 30 min antes de dormir entra o **fim do dia** (só cuidados da noite + Vou dormir); logo depois de **Acordei** o banho vem primeiro, seguido da sequência da manhã.
@@ -15,7 +15,15 @@ Leia este arquivo antes de qualquer trabalho novo. Atualize-o ao fim de cada eta
   - Modelos novos (acrescentados uma vez a quem já usa, `upgradeTemplates`): Plantão diurno 12 h, noturno 12 h, 24 h, Pós-plantão, Dia de procedimentos, Dia de descanso, Compromisso pela manhã. `inside: true` = comer durante o plantão (não é conflito). Semana mostra conflitos reais (`findConflicts`).
   - Validação imediata (core/validate.ts) em medicação, onboarding, medidas, cardio, objetivo (com análise de viabilidade ao vivo), compras, despesas fixas, tipos de trabalho. Rascunhos de cardio e medidas sobrevivem à troca de tela; "Voltar" volta para a página anterior (pilha em `mv:pageStack`).
   - Finanças: "+ Adicionar saldo" e "+ Adicionar despesa fixa". Aviso de backup na tela Hoje se nunca feito ou com mais de 7 dias.
-- **Próximo passo (ordem da avaliação dela):** objetivos guiando a agenda (progresso esperado × real, sugerir prioridade); plantão na agenda ↔ finanças como registro único + "quantos plantões preciso"; autocuidado periódico na tela Hoje (sobrancelha com WhatsApp e "Aguardando resposta"); "Tenho pouco tempo"; detecção de dia impossível; durações aprendidas; captura por voz com regras locais; água/medidas com "sem registro" × 0; revisão semanal com perguntas.
+- **Versão 5 (22/12): plano de estudos importado.**
+  - O plano real NUNCA entra no repositório (é público). Ele chega por um arquivo JSON privado (`format: 'minha-vida-estudos'`) que a usuária importa em Mais › Estudos. Testes usam só dados sintéticos.
+  - `core/study.ts` (puro) + `db/study.ts` (ações com desfazer). Tabelas novas no Dexie v3: `studyItems`, `studyMeta` (entram no backup; `SCHEMA_VERSION = 3`).
+  - Tipos de tarefa: `aula` (curso + `seq`), `avulso` (`group` = classificação), `projeto` (etapas planejar/aplicar/executar) e `revisao`. Só aula e avulso contam como "tema".
+  - Nada é concluído sozinho. "Não fiz" só tira do destaque de hoje (`skippedOn`). "Parei aqui" guarda `stoppedAt` + `minutesLeft`.
+  - Fechar o dia (`closeDay`): cada pendência até a data vai uma vez para o dia viável de menor carga até o prazo (sem feriados nem semana protegida), guardando `originalDate` e `moves`. Itens em sequência (aulas; cada etapa do projeto) só podem ir até a data da próxima tarefa da mesma sequência; `enforceSequence` garante a ordem. Dias acima de `overloadMin` (padrão 6 h) aparecem como cheios. Sem dia viável: fica no último dia, visível (`leftover`).
+  - Reimportar junta por código e preserva progresso e datas remarcadas.
+  - Telas: cartão na Hoje (uma tarefa, Feito / Parei aqui / Não fiz, resto do dia recolhido, "Reorganizar pendências" de dias anteriores); o mesmo cartão aparece em "Fazendo agora" quando o bloco é de estudo; Estudos com Cursos / Avulsos / Projeto / Dias, filtros e busca; mapa das metas em Objetivos; "Copiar meu progresso" gera a tabela portátil pedida no plano dela.
+- **Próximo passo:** a usuária vai responder sobre rotina/horários (o coordenador pergunta) e a cidade dos feriados. Depois, da lista de 22/12: editar tudo / dia em branco / objetivo com data exata; tempo real aprendido; desafios 1 principal + 2 secundários; aba Progresso só com conquistas; ritmo esperado × real nos objetivos; revisões programadas 7/14/30 dias. Ainda da avaliação de 21/12: objetivos guiando a agenda (progresso esperado × real, sugerir prioridade); plantão na agenda ↔ finanças como registro único + "quantos plantões preciso"; autocuidado periódico na tela Hoje (sobrancelha com WhatsApp e "Aguardando resposta"); "Tenho pouco tempo"; detecção de dia impossível; durações aprendidas; captura por voz com regras locais; água/medidas com "sem registro" × 0; revisão semanal com perguntas.
 - Antes de começar: `npm ci && npm test && npm run build && node e2e/smoke.mjs` (precisa de `npx vite preview --port 4173`).
 
 ## Lições da v1 (não repetir)
@@ -65,7 +73,7 @@ Outras decisões de construção:
 
 ## Testes
 
-- `npm test`: 39 testes unitários (v4: contexto de horário, Acordei, prévia de dia passado, validação, modelos sem conflito, recomeçar à noite). Antes: 24 testes unitários (v2: apagar início, compra única, finanças; v3: ações de objetivo na agenda, Estou atrasada).
+- `npm test`: 50 testes unitários (v5: importar, reimportar sem perder progresso, ordem do dia, parei aqui, dias viáveis, fechar o dia sem duplicar e sem empurrar o curso, prazo final, desfazer). `e2e/study.mjs`: fluxo do plano com dados sintéticos no iPhone e no Mac (`STUDY_FILE`/`STUDY_TIME` permitem conferir um arquivo local sem versionar). Antes: 39 testes unitários (v4: contexto de horário, Acordei, prévia de dia passado, validação, modelos sem conflito, recomeçar à noite). Antes: 24 testes unitários (v2: apagar início, compra única, finanças; v3: ações de objetivo na agenda, Estou atrasada).
 - `e2e/smoke.mjs` (v4): Acordei → banho, Mudar horário +30, Já fiz, fim do dia com Vou dormir, Conferir amanhã com Plantão diurno, objetivo com viabilidade ao vivo e 51 de 50 bloqueado, 25:69 bloqueado na medicação. Antes: 21 fluxos da v3 (Desfazer no Comecei, Fazendo agora, Semana com arrastar no Mac, Estou atrasada, objetivos → agenda), antes 23 fluxos em tela de iPhone + layout de Mac (onboarding, Tomei, água, Comecei/Pausar/Voltei/Concluí, Apertei sem querer, captura, Percebi, desafios, Recomeçar, Agenda + compromisso com preparo, revisão noturna, mapa e alinhamento, finanças, estoque, sobrancelha → agenda, backup, persistência). Último resultado: sem erros.
 - Limitação: o WebKit do Playwright não pode ser baixado neste ambiente; o teste visual usa Chrome. Safari real só no iPhone dela.
 

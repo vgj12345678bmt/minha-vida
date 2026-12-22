@@ -1,0 +1,239 @@
+// Plano de estudos na tela Hoje: uma tarefa por vez, o resto recolhido.
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { addDays, dayWord, formatMinutes } from '../../core/dates';
+import { isOpen, itemsOn, leftMin, loadOf, nextTask, shortWhileWaiting, type StudyItem } from '../../core/study';
+import { db } from '../../db/db';
+import * as S from '../../db/study';
+import { useUI } from '../ui';
+import { IconCheck } from '../icons';
+import { Sheet } from './Sheet';
+
+const KIND_LABEL: Record<StudyItem['kind'], string> = { aula: 'Aula', avulso: 'Tema avulso', projeto: 'Projeto', revisao: 'Revisão' };
+const STEP_LABEL = { planejar: 'Planejar', aplicar: 'Aplicar ao projeto', executar: 'Codex' } as const;
+export const RZ_STAGES = ['Enviei ao Codex', 'O retorno chegou', 'Testando'] as const;
+
+export function kindLabel(i: StudyItem) {
+  if (i.kind === 'aula') return i.course ?? 'Aula';
+  if (i.kind === 'projeto') return 'Projeto · ' + (i.step ? STEP_LABEL[i.step] : '');
+  if (i.kind === 'avulso') return i.group ?? 'Tema avulso';
+  return KIND_LABEL[i.kind];
+}
+
+export function useStudy() {
+  const items = useLiveQuery(() => db.studyItems.toArray(), [], undefined);
+  const meta = useLiveQuery(() => db.studyMeta.get('main'), [], undefined);
+  return { items: items ?? [], meta, ready: items !== undefined };
+}
+
+function useDone() {
+  const ui = useUI();
+  return {
+    done: (i: StudyItem) => ui.run(() => S.markDone(i.id), `Feito: ${i.id}`),
+    skip: (i: StudyItem, date: string) => ui.run(() => S.notToday(i.id, date), `${i.id} continua pendente`),
+  };
+}
+
+/** Cartão da tela Hoje. Só aparece se o plano foi importado. */
+export function StudyCard({ date, compact }: { date: string; compact?: boolean }) {
+  const ui = useUI();
+  const { items, meta } = useStudy();
+  const [stop, setStop] = useState<StudyItem | null>(null);
+  const [detail, setDetail] = useState<StudyItem | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const { done, skip } = useDone();
+  if (!meta || !items.length) return null;
+
+  const yesterday = addDays(date, -1);
+  const behind = items.filter((i) => i.date < date && isOpen(i));
+  const day = itemsOn(items, date);
+  const open = day.filter(isOpen);
+  const t = nextTask(items, date);
+  const holiday = meta.days.find((d) => d.date === date)?.holiday;
+  const info = meta.days.find((d) => d.date === date);
+  const waiting = t?.kind === 'projeto' && t.stage === RZ_STAGES[0] ? shortWhileWaiting(items, date) : undefined;
+  const closeDay = (d: string) =>
+    ui.run(async () => {
+      const { result, undo } = await S.closeStudyDay(d);
+      ui.toast(`${result.moved.length} pendência(s) remarcada(s)${result.overloaded.length ? ` · ${result.overloaded.length} dia(s) cheio(s)` : ''}`, undo);
+    });
+
+  return (
+    <div className="study">
+      {behind.length > 0 && (
+        <div className="card soft studyclose">
+          <div className="ttl">{behind.length === 1 ? 'Ficou 1 tarefa' : `Ficaram ${behind.length} tarefas`} de {dayWord(behind.reduce((m, i) => (i.date > m ? i.date : m), behind[0].date), date)}</div>
+          <div className="meta">Elas continuam pendentes. Reorganizar coloca cada uma no dia com menos carga, sem mudar a ordem dos cursos.</div>
+          <button className="btn small primary" style={{ marginTop: 10 }} onClick={() => closeDay(yesterday)}>Reorganizar pendências</button>
+        </div>
+      )}
+
+      {holiday ? (
+        <div className="card soft"><span className="label">Estudos</span><div className="ttl">{holiday}: dia livre</div></div>
+      ) : t ? (
+        <div className={`focus studyfocus${compact ? ' compact' : ''}`}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="pill">{t.priority === 'complementar' ? 'Complementar' : 'Estudo de hoje'}</span>
+            <span className="meta">{open.length} de {day.length} · {formatMinutes(loadOf(items, date))}</span>
+          </div>
+          <button className="studytitle" onClick={() => setDetail(t)}>
+            <span className="meta">{t.id} · {kindLabel(t)}</span>
+            <h2>{t.title.split(' — ')[0]}</h2>
+          </button>
+          <p>
+            {t.status === 'parcial' ? `Retomar de: ${t.stoppedAt ?? 'onde parou'} · faltam ${formatMinutes(leftMin(t))}` : formatMinutes(t.minutes)}
+            {t.kind === 'projeto' && t.note ? ` · ${t.note}` : t.pergunta ? ` · ${t.pergunta}` : ''}
+          </p>
+          {t.kind === 'projeto' && t.step === 'executar' && (
+            <div className="chips scroll" style={{ margin: '4px 0 6px' }}>
+              {RZ_STAGES.map((s) => (
+                <button key={s} className={`chip${t.stage === s ? ' on' : ''}`} onClick={() => ui.run(() => S.setStage(t.id, t.stage === s ? undefined : s), t.stage === s ? 'Etapa desmarcada' : s)}>{s}</button>
+              ))}
+            </div>
+          )}
+          {waiting && (
+            <button className="card soft tap waitbox" onClick={() => setDetail(waiting)}>
+              <span className="label">Enquanto o Codex trabalha</span>
+              <div className="ttl">{waiting.id} · {waiting.title.split(' — ')[0]}</div>
+              <div className="meta">{formatMinutes(leftMin(waiting))}</div>
+            </button>
+          )}
+          <button className="btn big primary" onClick={() => done(t)}>Feito</button>
+          <div className="actions3">
+            <button className="btn small" onClick={() => setStop(t)}>Parei aqui</button>
+            <button className="btn small" onClick={() => skip(t, date)}>Não fiz</button>
+          </div>
+        </div>
+      ) : day.length ? (
+        <div className="card soft"><span className="label">Estudos</span><div className="ttl">Tudo de hoje marcado como feito.</div></div>
+      ) : null}
+
+      {!holiday && day.length > 1 && (
+        <div className="after">
+          <button className="link" onClick={() => setShowAll(!showAll)}>{showAll ? 'Recolher o resto do dia' : `Ver o resto do dia (${open.length > 0 ? open.length - (t ? 1 : 0) : 0} pendentes)`}</button>
+          {showAll && (
+            <>
+              {info?.trilha && <div className="meta" style={{ margin: '2px 0 6px' }}>Trilha: {info.trilha}</div>}
+              <StudyList items={day.filter((i) => i.id !== t?.id)} onOpen={setDetail} date={date} />
+              <button className="btn small" style={{ marginTop: 8 }} onClick={() => closeDay(date)}>Fechar o dia de estudos</button>
+            </>
+          )}
+        </div>
+      )}
+      {stop && <StopSheet item={stop} onClose={() => setStop(null)} />}
+      {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={date} onClose={() => setDetail(null)} />}
+    </div>
+  );
+}
+
+/** Lista com seções: essencial, projeto, complementares no fim. */
+export function StudyList({ items, onOpen, date, showDate }: { items: StudyItem[]; onOpen: (i: StudyItem) => void; date: string; showDate?: boolean }) {
+  const ui = useUI();
+  const secs: [string, StudyItem[]][] = [
+    ['Essencial', items.filter((i) => i.kind !== 'projeto' && i.priority !== 'complementar')],
+    ['Projeto', items.filter((i) => i.kind === 'projeto')],
+    ['Complementares', items.filter((i) => i.kind !== 'projeto' && i.priority === 'complementar')],
+  ];
+  return (
+    <div className="stack tight">
+      {secs.filter(([, l]) => l.length).map(([name, l]) => (
+        <div key={name}>
+          <span className="grouplabel">{name}</span>
+          {l.map((i) => (
+            <div key={i.id} className={`li studyli${i.status === 'feito' ? ' done' : ''}`}>
+              <button
+                className={`check${i.status === 'feito' ? ' on' : ''}`}
+                aria-label={i.status === 'feito' ? 'Desmarcar' : 'Marcar como feito'}
+                onClick={() => ui.run(() => (i.status === 'feito' ? S.markPending(i.id) : S.markDone(i.id)), i.status === 'feito' ? `${i.id} voltou a pendente` : `Feito: ${i.id}`)}
+              >
+                {i.status === 'feito' && <IconCheck />}
+              </button>
+              <button className="grow studyrow" onClick={() => onOpen(i)}>
+                <span className="ttl">{i.title.split(' — ')[0]}</span>
+                <span className="meta">
+                  {i.id} · {formatMinutes(leftMin(i) || i.minutes)}
+                  {i.status === 'parcial' ? ' · parcial' : ''}
+                  {showDate ? ` · ${dayWord(i.date, date)}` : ''}
+                  {i.date !== i.originalDate ? ' · remarcada' : ''}
+                </span>
+              </button>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StopSheet({ item, onClose }: { item: StudyItem; onClose: () => void }) {
+  const ui = useUI();
+  const STEPS = item.kind === 'projeto' ? ['Planejando', 'Enviado ao Codex', 'Testando', 'Corrigindo'] : ['Abertura', 'Explicação', 'Prática', 'Questões', 'Correção', 'Caderno'];
+  const [where, setWhere] = useState(item.stoppedAt ?? '');
+  const [left, setLeft] = useState(item.minutesLeft ?? Math.max(5, Math.round(leftMin(item) / 2 / 5) * 5));
+  return (
+    <Sheet onClose={onClose} title="Parei aqui">
+      <p className="meta">{item.id} · {item.title.split(' — ')[0]}</p>
+      <span className="label">Onde parei</span>
+      <div className="chips" style={{ margin: '6px 0 8px' }}>
+        {STEPS.map((s) => <button key={s} className={`chip${where === s ? ' on' : ''}`} onClick={() => setWhere(s)}>{s}</button>)}
+      </div>
+      <input type="text" placeholder="Ou escreva (ex.: questão 3)" value={where} onChange={(e) => setWhere(e.target.value)} />
+      <span className="label" style={{ display: 'block', marginTop: 12 }}>Quanto falta</span>
+      <div className="stepper" style={{ marginTop: 6 }}>
+        <button aria-label="Menos 5 minutos" onClick={() => setLeft(Math.max(5, left - 5))}>−</button>
+        <span style={{ minWidth: 70 }}>{formatMinutes(left)}</span>
+        <button aria-label="Mais 5 minutos" onClick={() => setLeft(left + 5)}>+</button>
+      </div>
+      <button className="btn big primary" style={{ marginTop: 14 }} onClick={() => { ui.run(() => S.stoppedHere(item.id, where, left), 'Guardado onde você parou'); onClose(); }}>Guardar</button>
+    </Sheet>
+  );
+}
+
+export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all: StudyItem[]; date: string; onClose: () => void }) {
+  const ui = useUI();
+  const [stop, setStop] = useState(false);
+  const [newDate, setNewDate] = useState(item.date);
+  const rel = (item.related ?? []).map((r) => ({ ...r, it: all.find((x) => x.id === r.id) })).filter((r) => r.it);
+  const fmt = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+  return (
+    <Sheet onClose={onClose} title={item.id} full>
+      <span className="meta">{kindLabel(item)}{item.module ? ` · ${item.module}` : ''}{item.cenario ? ` · ${item.cenario}` : ''}</span>
+      <h2 style={{ margin: '6px 0 8px' }}>{item.title}</h2>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        <span className={`badge${item.priority === 'complementar' ? ' grey' : ''}`}>{item.priority === 'complementar' ? 'Complementar' : 'Essencial'}</span>
+        <span className="badge grey">{formatMinutes(item.minutes)}</span>
+        <span className={`badge${item.status === 'feito' ? '' : item.status === 'parcial' ? ' warn' : ' grey'}`}>{item.status === 'feito' ? 'Feito' : item.status === 'parcial' ? `Parcial · faltam ${formatMinutes(leftMin(item))}` : 'Pendente'}</span>
+      </div>
+      {item.stoppedAt && item.status === 'parcial' && <p className="note">Parei em: {item.stoppedAt}</p>}
+      {item.objetivo && <><span className="label studylabel">Objetivo</span><p>{item.objetivo}</p></>}
+      {item.pergunta && <><span className="label studylabel">Pergunta central</span><p>{item.pergunta}</p></>}
+      {item.topicos?.length ? <><span className="label studylabel">Tópicos</span><p>{item.topicos.join(' · ')}</p></> : null}
+      {item.pratica && <><span className="label studylabel">Prática</span><p>{item.pratica}</p></>}
+      {item.note && <><span className="label studylabel">O que fazer</span><p>{item.note}</p></>}
+      {rel.length > 0 && (
+        <>
+          <span className="label studylabel">Também visto em</span>
+          {rel.map((r) => <p key={r.id} className="meta">{r.id} · {r.it!.title.split(' — ')[0]} ({r.kind}{r.it!.status === 'feito' ? ', já feito' : ''})</p>)}
+        </>
+      )}
+      <span className="label studylabel">Data</span>
+      <p className="meta">
+        Prevista para {fmt(item.originalDate)}{item.date !== item.originalDate ? ` · agora em ${fmt(item.date)} (${dayWord(item.date, date)})` : ` (${dayWord(item.date, date)})`}
+        {item.moves?.length ? ` · remarcada ${item.moves.length}x` : ''}
+      </p>
+      <div className="row" style={{ marginTop: 6 }}>
+        <input type="date" style={{ flex: 1 }} value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+        <button className="btn small" disabled={!newDate || newDate === item.date} onClick={() => ui.run(() => S.moveTo(item.id, newDate), `${item.id} agora em ${fmt(newDate)}`)}>Mudar data</button>
+      </div>
+      <div className="btnrow two">
+        {item.status === 'feito' ? (
+          <button className="btn" onClick={() => ui.run(() => S.markPending(item.id), `${item.id} voltou a pendente`)}>Desmarcar feito</button>
+        ) : (
+          <button className="btn primary" onClick={() => { ui.run(() => S.markDone(item.id), `Feito: ${item.id}`); onClose(); }}>Feito</button>
+        )}
+        {item.status !== 'feito' && <button className="btn" onClick={() => setStop(true)}>Parei aqui</button>}
+      </div>
+      {stop && <StopSheet item={item} onClose={() => setStop(false)} />}
+    </Sheet>
+  );
+}

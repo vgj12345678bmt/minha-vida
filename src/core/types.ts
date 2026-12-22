@@ -230,7 +230,7 @@ export interface Settings {
   reviewTime: string; // horário da revisão noturna
 }
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 // ---------- Compromissos (fonte única para consultas, plantões e cuidados marcados) ----------
 export interface Appt {

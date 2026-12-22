@@ -1,4 +1,5 @@
 import { lowerFirst } from '../../core/text';
+import { StudyCard } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, formatMinutes, fromMin, longDate, nowDayMin, toMin } from '../../core/dates';
@@ -80,6 +81,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       )}
 
       {!needsWake && f.missed.length > 0 && <RetomarCard date={date} missed={f.missed} />}
+
+      {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
     </>
   );
 

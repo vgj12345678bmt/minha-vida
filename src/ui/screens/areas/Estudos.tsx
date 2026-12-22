@@ -10,6 +10,7 @@ import * as M from '../../../db/modules';
 import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { useUI } from '../../ui';
+import { EstudosPlano } from './EstudosPlano';
 
 export function EstudosPage({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
@@ -29,6 +30,8 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
   return (
     <div>
       <PageHead title="Estudos" sub="Executar, pausar e retomar. O conteúdo fica nos seus cursos." />
+      <EstudosPlano today={today} />
+      <div className="section"><span className="label">Tempo de estudo e cursos avulsos</span></div>
       <div className="cols">
         <div>
           <div className="card soft">
@@ -58,7 +61,7 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
                 </div>
               </div>
             ))}
-            {!courses.length && <div className="empty">Cadastre seus cursos (ex.: Aulas pro R1) com o link. O app guarda onde você parou.</div>}
+            {!courses.length && <div className="empty">Cadastre seus cursos com o link. O app guarda onde você parou.</div>}
           </div>
         </div>
         <div>
@@ -99,7 +102,7 @@ function CourseSheet({ c, objectives, onClose }: { c: Partial<Course>; objective
   return (
     <Sheet onClose={onClose} title={c.id ? c.name ?? 'Curso' : 'Novo curso'}>
       <div className="stack">
-        <input type="text" placeholder="Nome (ex.: Aulas pro R1 · Infecto)" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <input type="text" placeholder="Nome do curso" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input type="url" placeholder="Link do material (opcional)" value={f.link ?? ''} onChange={(e) => setF({ ...f, link: e.target.value })} />
         <div className="grid2">
           <label className="field"><span>Total (opcional)</span><input type="number" value={f.total ?? ''} onChange={(e) => setF({ ...f, total: e.target.value ? Number(e.target.value) : undefined })} /></label>

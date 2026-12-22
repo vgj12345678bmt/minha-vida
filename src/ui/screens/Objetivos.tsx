@@ -2,6 +2,7 @@
 // Centro = Minha vida. Anéis = horizontes (1 ano mais perto do centro, 1 semana na borda).
 // Linhas ligam cada objetivo ao objetivo maior do qual faz parte.
 import { useState } from 'react';
+import { StudyGoalsMap } from '../components/StudyMap';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { alignment, ALIGNMENT_LABEL, ALIGNMENT_OPTIONS } from '../../core/objectives';
 import { newId } from '../../core/ids';
@@ -391,6 +392,8 @@ export function ObjetivosTab({ today }: { settings: Settings; today: string }) {
         <div><h1>Meus objetivos</h1><div className="sub">O que fazer para chegar lá</div></div>
         <button className="btn primary small" style={{ marginTop: 6 }} onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>
       </div>
+
+      <StudyGoalsMap today={today} />
 
       {!sel ? (
         <div className="card" style={{ textAlign: 'center', padding: 24 }}>

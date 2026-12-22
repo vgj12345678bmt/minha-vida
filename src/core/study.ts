@@ -1,0 +1,308 @@
+// Plano de estudos importado (arquivo privado da usuária). Lógica pura: sem banco, sem tela.
+// Regras: nada é concluído sozinho; pendência continua pendente; ao fechar o dia, cada pendência
+// muda uma vez para o dia viável de menor carga até o prazo, mantendo a ordem dos cursos e a data original.
+import { addDays, daysBetween } from './dates';
+
+export type StudyKind = 'aula' | 'avulso' | 'projeto' | 'revisao';
+export type StudyStatus = 'pendente' | 'parcial' | 'feito';
+
+export interface StudyMove {
+  from: string;
+  to: string;
+  at: number;
+}
+
+export interface StudyItem {
+  id: string; // código do plano (ex.: A01)
+  title: string;
+  minutes: number; // estimativa original
+  kind: StudyKind;
+  priority: 'essencial' | 'complementar';
+  course?: string;
+  seq?: number; // posição dentro do curso
+  group?: string; // classificação dos avulsos
+  cenario?: string;
+  module?: string;
+  objetivo?: string;
+  pergunta?: string;
+  topicos?: string[];
+  pratica?: string;
+  note?: string;
+  step?: 'planejar' | 'aplicar' | 'executar';
+  related?: { id: string; kind: string }[];
+  order: number; // ordem original no plano
+  originalDate: string;
+  date: string; // data atual
+  status: StudyStatus;
+  doneAt?: number;
+  stoppedAt?: string; // onde parei
+  minutesLeft?: number;
+  stage?: string; // etapa do projeto (enviado, retorno…)
+  stageAt?: number;
+  skippedOn?: string; // "não fiz" hoje: some do destaque, continua pendente
+  moves?: StudyMove[];
+}
+
+export interface StudyDay {
+  date: string;
+  holiday?: string | null;
+  trilha?: string;
+  caso?: string;
+  reservaMin?: number;
+}
+
+export interface StudyMeta {
+  id: 'main';
+  deadline: string;
+  protected: [string, string];
+  goals: { key: string; name: string }[];
+  courses: string[];
+  groups: string[];
+  days: StudyDay[];
+  importedAt: number;
+  overloadMin: number; // acima disso o dia aparece como sobrecarregado (só aviso)
+}
+
+export interface StudyFile {
+  format: 'minha-vida-estudos';
+  version: number;
+  deadline: string;
+  protected: [string, string];
+  goals: { key: string; name: string }[];
+  courses: string[];
+  groups: string[];
+  days: StudyDay[];
+  items: (Omit<StudyItem, 'originalDate' | 'status'> & { date: string })[];
+}
+
+export const STUDY_DEFAULT_OVERLOAD = 360;
+
+export function validateStudyFile(raw: unknown): StudyFile {
+  const f = raw as StudyFile;
+  if (!f || f.format !== 'minha-vida-estudos' || !Array.isArray(f.items) || !f.deadline) throw new Error('Este arquivo não é um plano de estudos do MINHA VIDA.');
+  const seen = new Set<string>();
+  for (const it of f.items) {
+    if (!it.id || !it.title || !it.date || !(it.minutes >= 0)) throw new Error(`Item inválido no arquivo: ${it.id ?? '?'}`);
+    if (seen.has(it.id)) throw new Error(`Código repetido no arquivo: ${it.id}`);
+    seen.add(it.id);
+  }
+  return f;
+}
+
+/** Junta o arquivo com o que já existe, sem perder progresso nem datas já remarcadas. */
+export function mergeStudy(file: StudyFile, existing: StudyItem[]): StudyItem[] {
+  const old = new Map(existing.map((i) => [i.id, i]));
+  return file.items.map((it) => {
+    const prev = old.get(it.id);
+    const base: StudyItem = { ...it, originalDate: it.date, status: 'pendente' } as StudyItem;
+    if (!prev) return base;
+    return {
+      ...base,
+      originalDate: prev.originalDate,
+      date: prev.date,
+      status: prev.status,
+      doneAt: prev.doneAt,
+      stoppedAt: prev.stoppedAt,
+      minutesLeft: prev.minutesLeft,
+      stage: prev.stage,
+      stageAt: prev.stageAt,
+      skippedOn: prev.skippedOn,
+      moves: prev.moves,
+    };
+  });
+}
+
+export const isOpen = (i: StudyItem) => i.status !== 'feito';
+export const isStudy = (i: StudyItem) => i.kind === 'aula' || i.kind === 'avulso';
+export const leftMin = (i: StudyItem) => (i.status === 'feito' ? 0 : i.status === 'parcial' && i.minutesLeft != null ? i.minutesLeft : i.minutes);
+
+/** Ordem de exibição de um dia: essenciais de estudo, projeto, complementares no fim. */
+export function sectionOf(i: StudyItem): 0 | 1 | 2 {
+  if (i.kind === 'projeto') return 1;
+  return i.priority === 'complementar' ? 2 : 0;
+}
+export function dayOrder(a: StudyItem, b: StudyItem) {
+  return sectionOf(a) - sectionOf(b) || a.order - b.order;
+}
+
+export function itemsOn(items: StudyItem[], date: string) {
+  return items.filter((i) => i.date === date).sort(dayOrder);
+}
+
+/** Próxima tarefa a destacar hoje (pula as marcadas "não fiz" hoje, se houver outras). */
+export function nextTask(items: StudyItem[], date: string): StudyItem | undefined {
+  const open = itemsOn(items, date).filter(isOpen);
+  return open.find((i) => i.skippedOn !== date) ?? open[0];
+}
+
+export function loadOf(items: StudyItem[], date: string) {
+  return items.reduce((s, i) => (i.date === date && isOpen(i) ? s + leftMin(i) : s), 0);
+}
+
+/** Dias em que dá para colocar atividade: até o prazo, sem feriado e fora da semana protegida. */
+export function viableDays(meta: Pick<StudyMeta, 'deadline' | 'protected' | 'days'>, from: string): string[] {
+  const holidays = new Set(meta.days.filter((d) => d.holiday).map((d) => d.date));
+  const out: string[] = [];
+  for (let d = from; daysBetween(d, meta.deadline) >= 0; d = addDays(d, 1)) {
+    if (holidays.has(d)) continue;
+    if (d >= meta.protected[0] && d <= meta.protected[1]) continue;
+    out.push(d);
+  }
+  return out;
+}
+
+/** Sequências que precisam manter a ordem: todas as aulas (curso após curso) e cada etapa do projeto. */
+function seqKey(i: StudyItem, courses: string[]): string | null {
+  if (i.kind === 'aula') return 'aulas';
+  if (i.kind === 'projeto') return 'projeto-' + (i.step ?? '');
+  return null;
+  void courses;
+}
+function seqRank(i: StudyItem, courses: string[]): number {
+  if (i.kind === 'aula') return courses.indexOf(i.course ?? '') * 10000 + (i.seq ?? 0);
+  return i.order;
+}
+
+export interface CloseResult {
+  items: StudyItem[];
+  moved: { id: string; from: string; to: string }[];
+  done: StudyItem[];
+  partial: StudyItem[];
+  pending: StudyItem[];
+  overloaded: { date: string; min: number }[];
+  leftover: StudyItem[]; // sem dia viável antes do prazo: ficam no último dia, visíveis
+}
+
+/**
+ * Fecha o dia `date`: tudo que não foi marcado como feito até esse dia continua pendente
+ * e muda uma vez para o dia viável de menor carga (a partir do dia seguinte), sem duplicar.
+ */
+export function closeDay(all: StudyItem[], meta: StudyMeta, date: string, now = Date.now()): CloseResult {
+  const items = all.map((i) => ({ ...i }));
+  const today = items.filter((i) => i.date === date);
+  const done = today.filter((i) => i.status === 'feito');
+  const partial = today.filter((i) => i.status === 'parcial');
+  const toMove = items.filter((i) => i.date <= date && isOpen(i)).sort((a, b) => seqRank(a, meta.courses) - seqRank(b, meta.courses) || a.order - b.order);
+  const days = viableDays(meta, addDays(date, 1));
+  const moved: CloseResult['moved'] = [];
+  const leftover: StudyItem[] = [];
+  const load = new Map<string, number>();
+  for (const d of days) load.set(d, loadOf(items, d));
+  const moving = new Set(toMove.map((i) => i.id));
+  for (const i of toMove) {
+    if (!days.length) {
+      leftover.push(i);
+      continue;
+    }
+    // Em sequência (aulas, etapas do projeto): não pode passar da próxima tarefa da mesma sequência,
+    // senão empurraria o curso inteiro. Pode ficar no mesmo dia que ela.
+    const k = seqKey(i, meta.courses);
+    let cand = days;
+    if (k) {
+      const r = seqRank(i, meta.courses);
+      const nextInSeq = items
+        .filter((x) => isOpen(x) && !moving.has(x.id) && seqKey(x, meta.courses) === k && seqRank(x, meta.courses) > r)
+        .sort((a, b) => seqRank(a, meta.courses) - seqRank(b, meta.courses))[0];
+      if (nextInSeq) {
+        const within = days.filter((d) => d <= nextInSeq.date);
+        cand = within.length ? within : [days[0]];
+      }
+    }
+    // menor carga; empate → mais cedo
+    let best = cand[0];
+    for (const d of cand) if ((load.get(d) ?? 0) < (load.get(best) ?? 0)) best = d;
+    load.set(best, (load.get(best) ?? 0) + leftMin(i));
+    moved.push({ id: i.id, from: i.date, to: best });
+    i.moves = [...(i.moves ?? []), { from: i.date, to: best, at: now }];
+    i.date = best;
+    i.skippedOn = undefined;
+  }
+  enforceSequence(items, meta, now, moved);
+  const overloaded = days
+    .map((d) => ({ date: d, min: loadOf(items, d) }))
+    .filter((x) => x.min > (meta.overloadMin || STUDY_DEFAULT_OVERLOAD));
+  return { items, moved, done, partial, pending: toMove, overloaded, leftover };
+}
+
+/** Uma aula nunca fica antes de uma aula anterior ainda pendente (vale entre cursos também). */
+export function enforceSequence(items: StudyItem[], meta: Pick<StudyMeta, 'courses'>, now: number, moved?: CloseResult['moved']) {
+  const groups = new Map<string, StudyItem[]>();
+  for (const i of items) {
+    if (!isOpen(i)) continue;
+    const k = seqKey(i, meta.courses);
+    if (!k) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(i);
+  }
+  for (const list of groups.values()) {
+    list.sort((a, b) => seqRank(a, meta.courses) - seqRank(b, meta.courses));
+    let floor = '';
+    for (const i of list) {
+      if (floor && i.date < floor) {
+        const from = i.date;
+        i.moves = [...(i.moves ?? []), { from, to: floor, at: now }];
+        i.date = floor;
+        const m = moved?.find((x) => x.id === i.id);
+        if (m) m.to = floor;
+        else moved?.push({ id: i.id, from, to: floor });
+      }
+      floor = i.date;
+    }
+  }
+}
+
+export interface Progress {
+  total: number;
+  done: number;
+  min: number;
+  doneMin: number;
+  pct: number;
+}
+export function progressOf(list: StudyItem[]): Progress {
+  const total = list.length;
+  const done = list.filter((i) => i.status === 'feito').length;
+  const min = list.reduce((s, i) => s + i.minutes, 0);
+  const doneMin = list.reduce((s, i) => s + (i.status === 'feito' ? i.minutes : i.status === 'parcial' ? Math.max(0, i.minutes - leftMin(i)) : 0), 0);
+  return { total, done, min, doneMin, pct: min ? Math.round((doneMin / min) * 100) : 0 };
+}
+
+/** Esperado até `date` pelo plano original (para comparar com o real, sem julgamento). */
+export function expectedBy(list: StudyItem[], date: string): number {
+  const min = list.reduce((s, i) => s + i.minutes, 0);
+  const exp = list.reduce((s, i) => (i.originalDate <= date ? s + i.minutes : s), 0);
+  return min ? Math.round((exp / min) * 100) : 0;
+}
+
+/** Curso em andamento: o primeiro (na ordem) com aula pendente. */
+export function currentCourse(items: StudyItem[], courses: string[]): string | undefined {
+  return courses.find((c) => items.some((i) => i.kind === 'aula' && i.course === c && isOpen(i)));
+}
+
+/** Avulso curto para fazer enquanto o Codex trabalha. */
+export function shortWhileWaiting(items: StudyItem[], today: string, maxMin = 25): StudyItem | undefined {
+  return items
+    .filter((i) => i.kind === 'avulso' && isOpen(i) && leftMin(i) <= maxMin && i.date >= today)
+    .sort((a, b) => (a.date === today ? 0 : 1) - (b.date === today ? 0 : 1) || a.date.localeCompare(b.date) || dayOrder(a, b))[0];
+}
+
+const STATUS_TXT: Record<StudyStatus, string> = { pendente: 'pendente', parcial: 'parcial', feito: 'feito' };
+
+/** Tabela portátil pedida no plano: só linhas com mudança ou pendência até `today`. */
+export function progressText(items: StudyItem[], meta: StudyMeta, today: string): string {
+  const study = items.filter(isStudy);
+  const p = progressOf(study);
+  const rz = progressOf(items.filter((i) => i.kind === 'projeto'));
+  const fmt = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+  const rows = items
+    .filter((i) => i.status !== 'pendente' || i.date !== i.originalDate || i.originalDate <= today)
+    .filter((i) => !(i.status === 'feito' && i.date === i.originalDate && i.originalDate < today && !i.doneAt))
+    .sort((a, b) => a.order - b.order)
+    .map((i) => [i.id, fmt(i.originalDate), fmt(i.date), STATUS_TXT[i.status] + (i.stage ? ` (${i.stage})` : ''), i.stoppedAt ?? '', i.status === 'feito' ? '0' : String(leftMin(i)), i.status === 'feito' ? 'confirmado' : ''].join(' | '));
+  return [
+    `Progresso em ${fmt(today)} · temas ${p.done}/${p.total} (${p.pct}% do tempo) · Projeto ${rz.done}/${rz.total}`,
+    `Prazo ${fmt(meta.deadline)}`,
+    '',
+    'ID | data original | data atual | situação | etapa de retomada | minutos restantes | confirmação',
+    ...rows,
+  ].join('\n');
+}

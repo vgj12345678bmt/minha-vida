@@ -4,6 +4,7 @@ import type {
   FinBucket, FinMonth, Item, MealFav, MealLog, MeasureLog, Medication, Objective, Product, Settings, SleepLog, Wish,
   WorkLog, WorkoutLog, WorkType,
 } from '../core/types';
+import type { StudyItem, StudyMeta } from '../core/study';
 
 // Banco local no iPhone (IndexedDB). Cada toque grava na hora; funciona sem internet.
 export class MinhaVidaDB extends Dexie {
@@ -34,6 +35,8 @@ export class MinhaVidaDB extends Dexie {
   workLogs!: EntityTable<WorkLog, 'id'>;
   wishes!: EntityTable<Wish, 'id'>;
   finMonths!: EntityTable<FinMonth, 'month'>;
+  studyItems!: EntityTable<StudyItem, 'id'>;
+  studyMeta!: EntityTable<StudyMeta, 'id'>;
 
   constructor(name = 'minha-vida') {
     super(name);
@@ -69,6 +72,11 @@ export class MinhaVidaDB extends Dexie {
       wishes: 'id, decision',
       finMonths: 'month',
     });
+    // v3: plano de estudos importado de um arquivo privado.
+    this.version(3).stores({
+      studyItems: 'id, date, status, kind, course',
+      studyMeta: 'id',
+    });
   }
 }
 
@@ -82,5 +90,5 @@ export function setDb(d: MinhaVidaDB) {
 export const ALL_TABLES = [
   'settings', 'templates', 'plans', 'events', 'items', 'meds', 'objectives', 'appts', 'routines', 'cycles', 'products',
   'fichas', 'workouts', 'cardio', 'measures', 'mealFavs', 'meals', 'sleep', 'courses', 'challenges', 'accounts',
-  'buckets', 'bills', 'workTypes', 'workLogs', 'wishes', 'finMonths',
+  'buckets', 'bills', 'workTypes', 'workLogs', 'wishes', 'finMonths', 'studyItems', 'studyMeta',
 ] as const;

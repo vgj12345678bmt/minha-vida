@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { StudyCard } from '../components/Study';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { formatDuration, formatMinutes } from '../../core/dates';
 import { currentFocus } from '../../core/plan';
@@ -114,6 +115,7 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
         </div>
 
         <div>
+          {b.category === 'estudo' && <StudyCard date={date} compact />}
           <div className="grid2" style={{ marginBottom: 12 }}>
             <button className="tile" style={{ alignItems: 'center', justifyContent: 'center' }} onClick={() => ui.open({ type: 'capture', kind: 'duvida', context: b.title })}><b style={{ color: 'var(--ink)' }}>Guardar dúvida</b></button>
             <button className="tile" style={{ alignItems: 'center', justifyContent: 'center' }} onClick={() => ui.open({ type: 'capture', kind: 'ideia', context: b.title })}><b style={{ color: 'var(--ink)' }}>Guardar ideia</b></button>
