@@ -984,3 +984,17 @@ input, select, textarea { background: #fff; border: 1.5px solid var(--edge); bor
 .moneyshort b { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
 @media (max-width: 420px) { .moneyshort { grid-template-columns: 1fr; } }
 .sub.warn { color: var(--warn-ink); }
+
+/* Hoje: o que fazer agora, num cartão só */
+.jarfoot.nowcard { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 10px; margin-top: 14px; text-align: left; }
+.nowcard .nowlabel { display: block; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--quiet); font-weight: 600; }
+.nowcard .nowkicker { display: block; margin-top: 6px; font-size: 14px; color: var(--quiet); font-weight: 600; }
+.nowcard .nowtitle { margin: 2px 0 6px; font-size: 21px; line-height: 1.25; }
+.nowcard .nowstep { margin: 0 0 8px; color: var(--quiet); }
+.nowcard .studynow { margin: 6px 0 4px; }
+.nowcard .studyq { margin: 0 0 6px; color: var(--quiet); font-size: 14.5px; }
+.nowcard .jarbtns { margin-top: 10px; }
+.nowcard .quietrow { justify-content: center; flex-wrap: wrap; gap: 6px 20px; }
+.falta .faltahead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.falta .faltarow { margin-top: 4px; }
+.montarbtn { width: 100%; margin: 10px 0 2px; }

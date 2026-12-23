@@ -4,7 +4,7 @@ import { EnrolandoSheet, readSeen, writeSeen } from '../components/Enrolando';
 import { RestartStudyCard, StudyCard, StudyNow } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
+import { dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
 import { currentFocus, dueDose, visibleBlocks, type Focus } from '../../core/plan';
 import type { DayPlan, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
@@ -123,11 +123,14 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
           onBack={() => { prompt.dismiss(); if (cur?.running) setReg(curB.duration); else if (curB.timed || curB.duration >= 10) start(curB); else ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }} />
       )}
       {!needsWake && curB && (
-        <div className="jarfoot">
-          <p>{cur.running ? 'Em andamento' : curB.firstStep ? `Comece por: ${lowerFirst(curB.firstStep)}` : `Agora: ${curB.title}`}</p>
-          {curB.studyId && <StudyNow id={curB.studyId} date={date} />}
+        <div className="jarfoot nowcard">
+          <span className="nowlabel">{cur.running ? 'Em andamento' : 'Agora'}</span>
+          {(() => { const m = curB.studyId ? /^(.+ · Aula \d+) · (.+)$/.exec(curB.title) : null; return m
+            ? <><span className="nowkicker">{m[1]}</span><h3 className="nowtitle">{m[2]}</h3></>
+            : <h3 className="nowtitle">{curB.title}</h3>; })()}
+          {!cur.running && curB.firstStep && <p className="nowstep">Comece por: {lowerFirst(curB.firstStep)}</p>}
+          {cur.running && curB.studyId && <StudyNow id={curB.studyId} date={date} />}
           <div className="jarbtns">
-            {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
             {cur.running
               ? <button className="btn primary big grow" onClick={() => { setReg(null); ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }}>Já terminei</button>
               : curB.timed || curB.duration >= 10
@@ -151,7 +154,9 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
           )}
           <div className="quietrow">
             {!cur.running && <button className="link" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Registrado como feito: ${curB.title}`)}>Já fiz</button>}
+            {!cur.running && curB.studyId && <StudyNow id={curB.studyId} date={date} compact />}
             <button className="link" onClick={() => ui.open({ type: 'move', date, blockId: curB.id })}>Mudar horário</button>
+            {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
             {cur.running && <button className="link" onClick={() => setFoco(true)}>Tela de foco</button>}
             {f.kind === 'night' && <button className="link" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
           </div>
@@ -164,10 +169,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
         </div>
       )}
       <button className="rowlink" onClick={() => setShowDay(true)}>Ver o dia inteiro</button>
-      <div className="montarrow">
-        <button className="btn soft grow" onClick={() => ui.open({ type: 'montar', date })}>Montar hoje</button>
-        <button className="btn soft grow" onClick={() => ui.open({ type: 'montar', date: addDays(date, 1) })}>Montar amanhã</button>
-      </div>
     </>
   );
 
@@ -179,18 +180,11 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       {!needsWake && f.kind !== 'night' && <StudyCard date={date} onlyBehind={plan.blocks.some((b) => !!b.studyId)} />}
 
 
-      {backupOld && usedFor3Days && (
-        <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.goPage('ajustes')}>
-          <span className="label">Seus dados</span>
-          <div className="ttl" style={{ marginTop: 4 }}>{settings.lastBackupAt ? `Última cópia há ${Math.floor((now - settings.lastBackupAt) / 86400_000)} dias.` : 'Você ainda não fez uma cópia de segurança.'} Leva 10 segundos.</div>
-        </button>
-      )}
-
       <div className="linkrow">
         <button className="link" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
       </div>
 
-      <FaltaCompletar />
+      <FaltaCompletar backupOld={backupOld && usedFor3Days} />
 
       {!isStandalone() && (
         <p className="meta" style={{ marginTop: 18, textAlign: 'center' }}>

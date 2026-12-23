@@ -8,7 +8,7 @@ import { shareFile } from '../share';
 import { useUI } from '../ui';
 
 /** Muda a cada publicação: serve para conferir se os dois aparelhos estão na mesma versão. */
-export const APP_VERSION = '14.4';
+export const APP_VERSION = '15';
 
 function useSync() { return useSyncExternalStore(subscribeSync, getSyncStatus, getSyncStatus); }
 

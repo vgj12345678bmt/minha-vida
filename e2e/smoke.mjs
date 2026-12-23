@@ -77,11 +77,13 @@ await step('captura rápida', async () => {
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.getByText('Guardado em Ideias').waitFor();
 });
-await step('Montar hoje: escolher com toques', async () => {
+await step('Montar hoje: escolher com toques (na Semana)', async () => {
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
   await page.getByRole('button', { name: 'Montar hoje' }).first().click();
   for (const t of ['Café da manhã', 'Almoço', 'Academia', 'Lazer protegido', 'Jantar', 'Descanso']) await page.locator('.pickgrid button', { hasText: t }).first().click();
   await page.getByRole('button', { name: 'Salvar assim' }).click();
   await page.getByText('Dia de hoje montado').waitFor();
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
 });
 await step('desafios do dia aparecem e trocam', async () => {
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
@@ -137,6 +139,8 @@ await step('Revisão noturna', async () => {
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.reload();
   await page.locator('.jarfoot').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await page.locator('.shelf7 .wkcol.today + .wkcol').click();
   await page.getByRole('button', { name: 'Montar amanhã' }).first().click();
   await page.locator('.sheet.montar').waitFor();
   await page.screenshot({ path: `${shots}/4-montar.png`, fullPage: true });
@@ -272,9 +276,11 @@ await step('layout de Mac', async () => {
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByRole('button', { name: 'Levantei' }).click();
   await p2.locator('.jar').first().waitFor();
+  await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Montar hoje' }).first().click();
   for (const t of ['Almoço', 'Jantar', 'Academia', 'Café da manhã']) await p2.locator('.pickgrid button', { hasText: t }).first().click();
   await p2.getByRole('button', { name: 'Salvar assim' }).click();
+  await p2.getByRole('button', { name: 'Hoje', exact: true }).click();
   await p2.screenshot({ path: `${shots}/mac-hoje.png` });
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Reorganizar este dia' }).click();

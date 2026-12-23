@@ -55,7 +55,7 @@ async function run(name, ctxOpts, time) {
     await step('filtros e classificação', async () => {
       await page.getByRole('button', { name: 'Avulsos', exact: true }).click();
       await page.getByText('Grupo A').first().click();
-      await page.getByText('AV-01 ·', { exact: false }).first().waitFor();
+      await page.locator('.studyrow', { hasText: 'Tema AV-01' }).first().waitFor();
       await page.getByRole('button', { name: 'Dias', exact: true }).click();
       await page.getByText('Hoje').first().waitFor();
       await page.getByRole('button', { name: 'Cursos', exact: true }).click();

@@ -140,6 +140,8 @@ const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** Nome que diz o que é: tarefas do projeto com o mesmo nome ganham o assunto (ex.: "Documentos: Encaminhamento"). */
 export function taskTitle(i: StudyItem): string {
+  // Aula de curso: sempre curso e número primeiro ("Curso · Aula 3 · nome"), para ela saber onde está.
+  if (i.kind === 'aula' && i.course && i.seq) return `${i.course} · Aula ${i.seq} · ${i.title.split(' — ')[0]}`;
   if (i.kind !== 'projeto' || !i.note) return i.title.split(' — ')[0];
   const first = sentences(i.note)[0] ?? '';
   if (i.step === 'planejar') {
@@ -409,4 +411,48 @@ export function planStartPassed(items: StudyItem[], today: string): string | und
   if (!items.length || items.some((i) => i.status !== 'pendente')) return undefined;
   const first = items.reduce((m, i) => (i.originalDate < m ? i.originalDate : m), items[0].originalDate);
   return first <= today ? first : undefined;
+}
+
+
+/**
+ * Ordem dos cursos: a aula N nunca fica marcada para antes de uma aula anterior ainda não feita.
+ * Troca só as datas entre as aulas pendentes do mesmo curso (as datas do curso continuam as mesmas,
+ * a carga de cada dia também). Devolve só os itens que mudaram.
+ */
+export function enforceCourseOrder(items: StudyItem[], today?: string): StudyItem[] {
+  const byCourse = new Map<string, StudyItem[]>();
+  for (const i of items) if (i.kind === 'aula' && i.course && i.seq && isOpen(i)) byCourse.set(i.course, [...(byCourse.get(i.course) ?? []), i]);
+  const changed: StudyItem[] = [];
+  for (const list of byCourse.values()) {
+    const bySeq = [...list].sort((a, b) => a.seq! - b.seq!);
+    // Datas que já passaram vão para o fim: a aula mais antiga pendente fica com o lugar de hoje
+    // (ou o próximo), e as que ela empurrou ficam "de ontem", para a reorganização levar adiante na ordem.
+    const late = (d: string) => (today && d < today ? 1 : 0);
+    const slots = list.map((i) => ({ date: i.date, originalDate: i.originalDate }))
+      .sort((a, b) => late(a.date) - late(b.date) || a.date.localeCompare(b.date) || a.originalDate.localeCompare(b.originalDate));
+    if (today && !slots.some((x) => !late(x.date))) continue; // só atrasadas: a reorganização cuida
+    bySeq.forEach((it, k) => {
+      const sl = slots[k];
+      if (it.date !== sl.date || it.originalDate !== sl.originalDate) changed.push({ ...it, date: sl.date, originalDate: sl.originalDate });
+    });
+  }
+  return changed;
+}
+
+/**
+ * Aulas que não podem aparecer neste dia porque uma aula anterior do mesmo curso ainda não foi feita
+ * e não está disponível hoje (ficou para outro dia ou ela tocou em "Depois").
+ */
+export function blockedByCourseOrder(items: StudyItem[], date: string): Set<string> {
+  const blocked = new Set<string>();
+  const byCourse = new Map<string, StudyItem[]>();
+  for (const i of items) if (i.kind === 'aula' && i.course && i.seq && isOpen(i)) byCourse.set(i.course, [...(byCourse.get(i.course) ?? []), i]);
+  for (const list of byCourse.values()) {
+    let gap = false;
+    for (const i of list.sort((a, b) => a.seq! - b.seq!)) {
+      if (gap) { blocked.add(i.id); continue; }
+      if (i.date > date || i.skippedOn === date) gap = true;
+    }
+  }
+  return blocked;
 }

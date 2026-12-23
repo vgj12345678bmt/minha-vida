@@ -53,8 +53,6 @@ export function SideDrawer({ today }: { today: string }) {
   const sections: Section[] = [
     { key: 'tab:hoje', label: 'Hoje', go: tab('hoje'), kids: [
       ['Agora', tab('hoje')],
-      ['Montar amanhã', go(() => ui.open({ type: 'montar', date: addDays(today, 1) }))],
-      ['Montar hoje', go(() => ui.open({ type: 'montar', date: today }))],
       ['O dia inteiro', go(() => { try { localStorage.setItem('mv:hoje:dia', 'true'); } catch { /* */ } ui.setTab('hoje'); window.dispatchEvent(new Event('mv:open-day')); })],
       ['Conferir amanhã', go(() => ui.open({ type: 'revisao', date: addDays(today, 1) }))],
     ] },

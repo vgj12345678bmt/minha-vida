@@ -1,7 +1,7 @@
 // Camada de ações: cada ação do app existe uma única vez aqui.
 // Os botões usam estas funções; no futuro, o assistente usará as mesmas.
 import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd, toMin } from '../core/dates';
-import { taskTitle } from '../core/study';
+import { blockedByCourseOrder, enforceCourseOrder, taskTitle } from '../core/study';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
@@ -823,7 +823,16 @@ export function zeroPlan(date: string, s: Settings): DayPlan {
  */
 export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boolean> {
   if (plan.preview && plan.date < logicalDate(Date.now(), s.dayStartHour)) return false;
-  const items = (await db.studyItems.where('date').equals(plan.date).toArray()).filter((i) => i.skippedOn !== plan.date);
+  // Ordem dos cursos: corrige datas trocadas e não deixa entrar aula com anterior pendente fora do dia.
+  const all = await db.studyItems.toArray();
+  const fixed = enforceCourseOrder(all, logicalDate(Date.now(), s.dayStartHour));
+  if (fixed.length) {
+    await db.studyItems.bulkPut(fixed);
+    const m = new Map(fixed.map((i) => [i.id, i]));
+    for (let k = 0; k < all.length; k++) all[k] = m.get(all[k].id) ?? all[k];
+  }
+  const blocked = blockedByCourseOrder(all, plan.date);
+  const items = all.filter((i) => i.date === plan.date && i.skippedOn !== plan.date && !blocked.has(i.id));
   const ids = new Set(items.map((i) => i.id));
   let changed = false;
   const before = plan.blocks.length;
@@ -841,6 +850,7 @@ export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boole
     const blk = plan.blocks.find((b) => b.studyId === it.id);
     if (blk) {
       if (it.status === 'feito' && blk.status === 'planned') { blk.status = 'done'; changed = true; }
+      if (blk.status === 'planned' && blk.title !== taskTitle(it)) { blk.title = taskTitle(it); changed = true; }
       continue;
     }
     if (have.has(it.id)) continue;
@@ -848,6 +858,19 @@ export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boole
     plan.blocks.push({ id: newId(), title: taskTitle(it), start: fromMin(t), duration: dur, category: it.kind === 'projeto' ? 'planejamento' : 'estudo', kind: 'flexible', studyId: it.id, status: it.status === 'feito' ? 'done' : 'planned' });
     t += dur + 5;
     changed = true;
+  }
+  // Aulas do mesmo curso no mesmo dia: a de número menor vem antes (troca só os horários).
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const courses = new Map<string, PlanBlock[]>();
+  for (const b of plan.blocks) {
+    const it = b.studyId ? byId.get(b.studyId) : undefined;
+    if (it?.kind === 'aula' && it.course && it.seq && b.status === 'planned') courses.set(it.course, [...(courses.get(it.course) ?? []), b]);
+  }
+  for (const list of courses.values()) {
+    const starts = list.map((b) => b.start).sort((x, y) => dayMin(x, ds) - dayMin(y, ds));
+    list.sort((a, b) => byId.get(a.studyId!)!.seq! - byId.get(b.studyId!)!.seq!).forEach((b, k) => {
+      if (b.start !== starts[k]) { b.start = starts[k]; changed = true; }
+    });
   }
   if (changed) plan.blocks = sortBlocks(plan.blocks, ds);
   return changed;
