@@ -66,7 +66,7 @@ export async function currentItems(now = Date.now()): Promise<PushItem[]> {
   const tomorrow = await db.plans.get(addDays(date, 1));
   const events = await db.events.where('date').equals(date).toArray();
   const wake = events.find((e) => e.type === 'wake' && !e.undone);
-  const jar = computeJar({ plan, events, doses: [], now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: wake?.ts });
+  const jar = computeJar({ plan, events, doses: [], now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: Math.max(wake?.ts ?? 0, ...events.filter((e) => e.type === 'seen' && !e.undone).map((e) => e.ts).sort((x, y) => x - y).slice(0, 1)) || undefined });
   return pushItems({ plans: tomorrow ? [plan, tomorrow] : [plan], now, dayStartHour: settings.dayStartHour, sleepTime: settings.sleepTime, jar, woke: !!wake });
 }
 

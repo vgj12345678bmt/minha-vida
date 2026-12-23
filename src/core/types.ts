@@ -101,7 +101,9 @@ export type EventType =
   | 'wake'
   | 'capture'
   | 'sleep'
-  | 'cancel';
+  | 'cancel'
+  /** primeira vez que o app foi aberto no dia, por aparelho (o Enrolando conta a partir da mais cedo) */
+  | 'seen';
 
 export interface AppEvent {
   id: string;
