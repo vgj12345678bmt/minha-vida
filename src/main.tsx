@@ -11,7 +11,16 @@ import '@fontsource/figtree/latin-700.css';
 import './ui/styles.css';
 
 // Funciona offline depois da primeira abertura; atualiza sozinho quando há versão nova.
-registerSW({ immediate: true });
+// Ao voltar ao app, procura versão nova na hora (o iPhone deixa o app aberto em segundo plano por dias).
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    const check = () => { if (document.visibilityState === 'visible') void reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 30 * 60_000);
+  },
+});
 
 // Pede ao navegador para não apagar os dados em caso de falta de espaço.
 navigator.storage?.persist?.().catch(() => {});
