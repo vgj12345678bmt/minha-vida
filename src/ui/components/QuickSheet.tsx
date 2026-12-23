@@ -93,10 +93,10 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
             <div className="quickgrid">
 
               <button onClick={() => setMode('meal')}><Ico d="M5 11h14a7 7 0 01-14 0zM12 4v4M8 5v3M16 5v3" c="#D9926E" /><span>Refeição</span></button>
-              <button onClick={() => { ui.close(); ui.setTab('mais'); ui.goPage('saude'); }}><Ico d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" c="#4C7C5F" /><span>Treino</span></button>
               <button onClick={() => (dose ? ui.run(async () => { const u = await A.logDose(dose); ui.close(); return u; }, `Tomei: ${dose.meds.map((m) => m.name).join(', ')} (${h12(dose.time)})`) : (ui.close(), ui.setTab('mais'), ui.goPage('saude-meds')))}>
                 <Ico d="M8 4h8v4H8zM7 8h10v12H7z" c="#B98A63" /><span>{dose ? `Tomei (${h12(dose.time)})` : 'Remédio'}</span>
               </button>
+              <button onClick={() => { ui.close(); ui.setTab('mais'); ui.goPage('saude'); }}><Ico d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" c="#4C7C5F" /><span>Treino</span></button>
               <button className={kind === 'ideia' ? 'on' : ''} onClick={() => { setKind('ideia'); ta.current?.focus(); }}><Ico d="M9 18h6M10 21h4M12 3a6 6 0 00-3 11v2h6v-2a6 6 0 00-3-11z" c="#D8A747" /><span>Ideia</span></button>
               <button className={kind === 'pendencia' ? 'on' : ''} onClick={() => { setKind('pendencia'); ta.current?.focus(); }}><Ico d="M5 6h14M5 12h14M5 18h9" c="#8A7BB0" /><span>Pendência</span></button>
               <button onClick={() => setMode('money')}><Ico d="M12 4v16M8 8h6a3 3 0 010 6H9a3 3 0 000 6h7" c="#C9844A" /><span>Dinheiro</span></button>

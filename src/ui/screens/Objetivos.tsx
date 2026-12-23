@@ -2,6 +2,7 @@
 // Centro = Minha vida. Anéis = horizontes (1 ano mais perto do centro, 1 semana na borda).
 // Linhas ligam cada objetivo ao objetivo maior do qual faz parte.
 import { useEffect, useState } from 'react';
+import { suggestionsFor, type Sugg } from '../../core/suggestions';
 import { StudyPlanMap } from '../components/StudyPlanMap';
 import { GoalScene, type SceneGoal } from '../components/GoalScene';
 import { useStudy } from '../components/Study';
@@ -463,24 +464,28 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
         <div className="cols">
           <div>
             <h2 className="objtitle">{sel.title}</h2>
-            <div className="omap" role="group" aria-label={`Mapa do objetivo ${sel.title}`}>
-              <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-152deg)' }} />
-              <div className="ln" style={{ left: '50%', top: '50%', width: 110, transform: 'rotate(-28deg)' }} />
-              <div className="ln" style={{ left: '50%', top: '50%', width: 86, transform: 'rotate(90deg)' }} />
-              <button className="center" onClick={() => setDetail(true)}>
+            <div className="mmap" role="group" aria-label={`Mapa do objetivo ${sel.title}`}>
+              <button className="mcenter" onClick={() => setDetail(true)}>
                 <b>{sel.title}</b>
                 <span>{sub}</span>
               </button>
-              {FREQS.map((fq) => {
-                const pos = fq === 'dia' ? { left: 10, top: 18 } : fq === 'semana' ? { right: 10, top: 18 } : { left: 'calc(50% - 56px)', bottom: 14 };
-                const n = actions.filter((a) => a.freq === fq).length;
-                return (
-                  <button key={fq} className="pillnode" style={{ ...pos, background: FREQ_STYLE[fq].soft, color: FREQ_STYLE[fq].ink }} onClick={() => setAction({ freq: fq })}>
-                    {FREQ_LABEL[fq]}{n ? ` · ${n}` : ' +'}
-                  </button>
-                );
-              })}
+              <div className="mtrunk" />
+              <div className="mbranches">
+                {FREQS.map((fq) => {
+                  const list = actions.filter((a) => a.freq === fq);
+                  return (
+                    <div key={fq} className="mbranch" style={{ ['--bc' as string]: FREQ_STYLE[fq].dot }}>
+                      <button className="mnode" style={{ background: FREQ_STYLE[fq].soft, color: FREQ_STYLE[fq].ink }} onClick={() => setAction({ freq: fq })}>{FREQ_LABEL[fq]}</button>
+                      {list.map((a) => (
+                        <button key={a.id} className="mleaf" onClick={() => setAction(a)}>{a.text}</button>
+                      ))}
+                      <button className="mleaf add" onClick={() => setAction({ freq: fq })}>+ ação</button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+            <Suggestions o={sel} today={today} />
             {sel.motivation && <p className="meta" style={{ fontStyle: 'italic', margin: '-4px 4px 12px' }}>“{sel.motivation}”</p>}
           </div>
           <div>
@@ -598,4 +603,29 @@ function objPct(o: Objective): number {
   if (o.total) return Math.max(0, Math.min(100, Math.round(((o.done ?? 0) / o.total) * 100)));
   if (o.milestones?.length) return Math.round((o.milestones.filter((m) => m.done).length / o.milestones.length) * 100);
   return 0;
+}
+
+function Suggestions({ o, today }: { o: Objective; today: string }) {
+  const ui = useUI();
+  const list = suggestionsFor(o.title, o.area, (o.actions ?? []).map((a) => a.text)).slice(0, 6);
+  if (!list.length) return null;
+  const add = (sg: Sugg) =>
+    ui.run(async () => {
+      const before = structuredClone(o);
+      const a: ObjectiveAction = { id: crypto.randomUUID(), text: sg.text, freq: sg.freq, time: sg.time, duration: sg.duration, category: sg.category, weekdays: sg.weekdays, monthDay: sg.monthDay };
+      await A.saveObjective({ ...o, actions: [...(o.actions ?? []), a] });
+      await A.syncObjectiveBlocks(o.id, today);
+      return async () => { await db.objectives.put(before); await A.syncObjectiveBlocks(o.id, today); };
+    }, `“${sg.text}” entrou no mapa`);
+  return (
+    <div className="card suggs">
+      <div className="ttl" style={{ fontSize: 16 }}>Sugestões para este objetivo</div>
+      <p className="meta" style={{ margin: '2px 0 10px' }}>Toque para pôr no mapa. Depois dá para mudar o horário.</p>
+      <div className="chips">
+        {list.map((sg) => (
+          <button key={sg.text} className="chip" onClick={() => add(sg)}>+ {sg.text} <small>· {FREQ_LABEL[sg.freq].toLowerCase()}</small></button>
+        ))}
+      </div>
+    </div>
+  );
 }

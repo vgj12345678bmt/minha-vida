@@ -75,7 +75,7 @@ function applyFilter(list: StudyItem[], f: Filter, q: string) {
 export function EstudosPlano({ today }: { today: string }) {
   const ui = useUI();
   const { items, meta, ready } = useStudy();
-  const [view, setView] = usePersistent<View>('study:view', 'cursos');
+  const [view, setView] = usePersistent<View>('study:view', 'projeto');
   const [filter, setFilter] = usePersistent<Filter>('study:filter', 'pendentes');
   const [q, setQ] = useState('');
   const [openSec, setOpenSec] = usePersistent<string | null>('study:open', null);
@@ -166,20 +166,32 @@ export function EstudosPlano({ today }: { today: string }) {
       </div>
 
       <div className="seg" role="tablist" id="study-sections">
-        {(['cursos', 'avulsos', 'projeto', 'dias'] as View[]).map((v) => (
+        {(['projeto', 'dias', 'cursos', 'avulsos'] as View[]).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ cursos: 'Cursos', avulsos: 'Avulsos', projeto: 'Projeto', dias: 'Dias' }[v]}</button>
         ))}
       </div>
+      <p className="meta tabhelp">{{
+        projeto: 'As tarefas do seu projeto, em ordem: planejar, aplicar e executar.',
+        dias: 'O que cai em cada dia até o prazo. Toque num dia para ver as aulas e temas dele.',
+        cursos: 'As aulas de cada curso, na ordem do curso. Os filtros e a busca valem só aqui e em Avulsos.',
+        avulsos: 'Temas soltos, sem curso. Ficam de preferência no dia das aulas do mesmo assunto.',
+      }[view]}</p>
 
       {view !== 'dias' && view !== 'projeto' && (
         <>
           <div className="chips scroll">
             {FILTERS.map(([k, l]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
-          <input type="search" placeholder="Buscar tema, código ou tópico" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" placeholder={view === 'cursos' ? 'Buscar nas aulas dos cursos' : 'Buscar nos temas avulsos'} value={q} onChange={(e) => setQ(e.target.value)} />
         </>
       )}
 
+      {(view === 'cursos' || view === 'avulsos') && q.trim().length > 1 && sections.every(([, list]) => !applyFilter(list, filter, q).length) && (
+        <div className="soft">
+          Nada com "{q.trim()}" em {view === 'cursos' ? 'Cursos' : 'Avulsos'}{filter !== 'todos' ? ` (filtro: ${FILTERS.find(([k]) => k === filter)?.[1]})` : ''}.{' '}
+          <button className="link" onClick={() => { setView(view === 'cursos' ? 'avulsos' : 'cursos'); setFilter('todos'); }}>Procurar em {view === 'cursos' ? 'Avulsos' : 'Cursos'}</button>
+        </div>
+      )}
       {sections.map(([name, list]) => {
         const shown = applyFilter(list, filter, q);
         const pr = progressOf(list);

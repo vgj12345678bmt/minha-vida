@@ -1,4 +1,5 @@
 import { lowerFirst } from '../../core/text';
+import { FaltaCompletar } from '../components/FaltaCompletar';
 import { RestartStudyCard, StudyCard } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -30,8 +31,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const events = useDayEvents(date);
   const meds = useLiveQuery(() => db.meds.toArray(), [], []);
   const appts = useLiveQuery(() => db.appts.where('date').equals(date).toArray(), [date], []);
-  const tomorrow = addDays(date, 1);
-  const tomorrowPlan = useLiveQuery(() => db.plans.get(tomorrow), [tomorrow]);
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
   useEffect(() => {
@@ -50,7 +49,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
 
   const dose = dueDose(meds, events, date, now, settings.dayStartHour);
   const nm = nowDayMin(now, date, settings.dayStartHour);
-  const reviewDue = nm >= dayMin(settings.reviewTime, settings.dayStartHour) && !tomorrowPlan?.reviewed;
   const hour = new Date(now).getHours();
   const touched = plan.blocks.some((b) => b.status !== 'planned' && b.status !== 'skipped');
   const needsWake = !wake && !touched && hour >= Math.max(4, settings.dayStartHour) && hour < 15 && f.kind !== 'night';
@@ -154,13 +152,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       <RestartStudyCard />
       {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
 
-      {reviewDue && (
-        <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.open({ type: 'montar', date: tomorrow })}>
-          <span className="label">Amanhã</span>
-          <div className="ttl" style={{ marginTop: 4 }}>Monte o seu amanhã.</div>
-          <div className="meta" style={{ marginTop: 2 }}>Acordar, banho, dormir e as aulas do dia já estão lá. Escolha o resto.</div>
-        </button>
-      )}
 
       {backupOld && usedFor3Days && (
         <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.goPage('ajustes')}>
@@ -172,6 +163,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       <div className="linkrow">
         <button className="link" onClick={() => ui.open({ type: 'ajuda' })}>Preciso de ajuda</button>
       </div>
+
+      <FaltaCompletar />
 
       {!isStandalone() && (
         <p className="meta" style={{ marginTop: 18, textAlign: 'center' }}>

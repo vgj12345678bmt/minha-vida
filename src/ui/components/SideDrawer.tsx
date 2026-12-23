@@ -53,23 +53,23 @@ export function SideDrawer({ today }: { today: string }) {
   const sections: Section[] = [
     { key: 'tab:hoje', label: 'Hoje', go: tab('hoje'), kids: [
       ['Agora', tab('hoje')],
-      ['O dia inteiro', go(() => { try { localStorage.setItem('mv:hoje:dia', 'true'); } catch { /* */ } ui.setTab('hoje'); window.dispatchEvent(new Event('mv:open-day')); })],
-      ['Montar hoje', go(() => ui.open({ type: 'montar', date: today }))],
       ['Montar amanhã', go(() => ui.open({ type: 'montar', date: addDays(today, 1) }))],
+      ['Montar hoje', go(() => ui.open({ type: 'montar', date: today }))],
+      ['O dia inteiro', go(() => { try { localStorage.setItem('mv:hoje:dia', 'true'); } catch { /* */ } ui.setTab('hoje'); window.dispatchEvent(new Event('mv:open-day')); })],
       ['Conferir amanhã', go(() => ui.open({ type: 'revisao', date: addDays(today, 1) }))],
     ] },
     { key: 'tab:semana', label: 'Semana', go: tab('semana'), kids: [] },
+    { key: 'page:estudos', label: 'Estudos', go: page('estudos'), kids: [
+      [pname, studyView('projeto')],
+      ['Dia a dia', studyView('dias')],
+      ['Aulas', studyView('cursos')],
+      ['Temas avulsos', studyView('avulsos')],
+      ['Dúvidas', page('inbox')],
+    ] },
     { key: 'tab:objetivos', label: 'Objetivos', go: tab('objetivos'), kids: [
       ...objectives.filter((o) => o.state !== 'done').map((o) => [o.title, pickObj(o.id)] as Entry),
       ...(goals.length ? [['Mapa (dia, semana e mês)', pickObj('study:mapa')] as Entry] : []),
       ['Novo', go(() => { ui.setTab('objetivos'); window.dispatchEvent(new Event('mv:obj-new')); })],
-    ] },
-    { key: 'page:estudos', label: 'Estudos', go: page('estudos'), kids: [
-      ['Aulas', studyView('cursos')],
-      ['Temas avulsos', studyView('avulsos')],
-      [pname, studyView('projeto')],
-      ['Dia a dia', studyView('dias')],
-      ['Dúvidas', page('inbox')],
     ] },
     { key: 'page:pendencias', label: 'Pendências', go: page('pendencias'), kids: [] },
     { key: 'grp:cuidar', label: 'Cuidar de mim', kids: [

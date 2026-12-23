@@ -106,3 +106,5 @@ Outras decisões de construção:
 
 ## v10.1 (23/12)
 - Nome do app: FAROL ("O caminho é seu. A luz te acompanha."). Ícone: caminho até o farol. Formatos internos (minha-vida, minha-vida-estudos, backups) e o endereço do site não mudam, para não perder dados.
+
+- **v11 (23/12):** Objetivos com mapa mental de verdade (centro, ramos Todo dia / Toda semana / Todo mês com as ações) e sugestões prontas por tipo de objetivo (src/core/suggestions.ts) para tocar. Estudos: abas Projeto, Dias, Cursos, Avulsos com uma linha explicando cada. Hoje: cartão "Falta completar" depois de Preciso de ajuda. Menu e + na ordem do uso diário.
