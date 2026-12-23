@@ -971,3 +971,9 @@ input, select, textarea { background: #fff; border: 1.5px solid var(--edge); bor
 .suggs .chip small { opacity: .7; }
 .suggs .chip { white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .mmap, .suggs { max-width: 100%; overflow: hidden; }
+.layer.enrolando.passou { background: #F6C9A0; color: #6B3A12; }
+.jarpace .atraso { display: block; margin-top: 2px; color: #8E3B52; font-size: 14px; }
+.regtime { background: var(--card); border: 1px solid var(--edge, #e3e0d8); border-radius: 16px; padding: 12px; margin: 8px 0; }
+.regtime .rtval { font-size: 26px; font-weight: 700; text-align: center; margin: 4px 0 10px; }
+.regtime .rtbtns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.regtime .rtbtns button { min-height: 44px; border-radius: 12px; border: 1px solid var(--edge, #e3e0d8); background: #fff; font-weight: 600; font-size: 16px; color: var(--ink); }

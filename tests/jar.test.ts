@@ -47,3 +47,19 @@ describe('pote do tempo: levantar', () => {
     expect(Math.round(j.enrolandoMs / 60000)).toBe(5);
   });
 });
+
+describe('passou do previsto e tempo de atraso', () => {
+  const E = (id: string, hhmm: string, type: 'start' | 'finish', blockId: string) => ({ id, ts: at(hhmm), date: '2026-12-22', type, blockId });
+  it('atividade em andamento que passou do previsto entra no atraso', () => {
+    const ev = [E('1', '08:00', 'start', 'banho')];
+    const j = computeJar({ plan: plan([blk('banho', '08:00', 25, { status: 'active' }), blk('b', '09:00', 30)]), events: ev, doses: [], now: at('08:40'), sleepTime: '23:00', dayStartHour: 4 });
+    expect(Math.round(j.overrunMs / 60000)).toBe(15);
+    expect(Math.round(j.atrasoMs / 60000)).toBe(15);
+  });
+  it('soma o que as feitas passaram do previsto com o Enrolando de agora', () => {
+    const ev = [E('1', '08:00', 'start', 'banho'), E('2', '08:35', 'finish', 'banho')];
+    const j = computeJar({ plan: plan([blk('banho', '08:00', 25, { status: 'done' }), blk('b', '08:30', 30)]), events: ev, doses: [], now: at('08:45'), sleepTime: '23:00', dayStartHour: 4 });
+    expect(Math.round(j.enrolandoMs / 60000)).toBe(10);
+    expect(Math.round(j.atrasoMs / 60000)).toBe(20);
+  });
+});

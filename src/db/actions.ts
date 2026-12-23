@@ -340,6 +340,15 @@ export async function finishBlock(date: string, blockId: string, now = Date.now(
   };
 }
 
+/** "Registrar tempo": termina a atividade em andamento como se tivesse levado `minutes`.
+ *  O tempo depois disso, sem nada em andamento, passa a contar como Enrolando. */
+export async function finishBlockAfter(date: string, blockId: string, minutes: number, now = Date.now()): Promise<Undo> {
+  const evs = (await db.events.where('date').equals(date).toArray()).filter((e) => e.blockId === blockId && !e.undone && (e.type === 'start' || e.type === 'resume'));
+  const first = evs.reduce((m, e) => Math.min(m, e.ts), Infinity);
+  const end = Number.isFinite(first) ? Math.min(now, first + Math.max(1, minutes) * 60000) : now;
+  return finishBlock(date, blockId, end);
+}
+
 /** Depois de Concluí: "Uma parte". O que faltou pode virar pendência. */
 export async function markPartial(date: string, blockId: string, leftover?: string): Promise<void> {
   const plan = await ensurePlan(date);

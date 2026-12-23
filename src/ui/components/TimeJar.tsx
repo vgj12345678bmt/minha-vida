@@ -36,8 +36,9 @@ export function TimeJar({ jar, onLayer, runningLeftMs }: { jar: Jar; onLayer: (l
   const inside = jar.layers.filter((l) => !l.over);
   const over = jar.layers.filter((l) => l.over);
   const enH = jar.enrolandoMs > 0 ? Math.min(200, h(jar.enrolandoMs / 60000)) : 0;
+  const ovH = jar.overrunMs > 0 ? Math.min(200, h(jar.overrunMs / 60000)) : 0;
   const doneH = 34;
-  const contentH = doneH + enH + inside.reduce((s, l) => s + (l.running ? h(Math.max(l.duration, l.duration - l.remaining)) : h(l.duration)), 0);
+  const contentH = doneH + enH + ovH + inside.reduce((s, l) => s + (l.running ? h(Math.max(l.duration, l.duration - l.remaining)) : h(l.duration)), 0);
   const cap = Math.max(contentH, h(Math.max(0, jar.sleepAt - jar.nowMin)) + doneH, 180);
   const empty = cap - contentH;
   const row = (l: JarLayer) => {
@@ -50,7 +51,7 @@ export function TimeJar({ jar, onLayer, runningLeftMs }: { jar: Jar; onLayer: (l
         {l.running && <i className="runfill" style={{ width: `${Math.min(100, ((l.duration - l.remaining) / Math.max(1, l.duration)) * 100)}%` }} />}
         <span className={`lt${shifted ? ' moved' : ''}`}>{l.dose ? h12(l.dose.time) : t12(l.begin)}</span>
         <span className="ln">{l.title}</span>
-        <span className="ld">{l.over ? 'não cabe' : l.running && runningLeftMs !== undefined ? `faltam ${clock(runningLeftMs)}` : dur(l.duration)}</span>
+        <span className="ld">{l.over ? 'não cabe' : l.running && jar.overrunMs > 0 ? `previsto ${dur(l.duration)}` : l.running && runningLeftMs !== undefined ? `faltam ${clock(runningLeftMs)}` : dur(l.duration)}</span>
       </button>
     );
   };
@@ -68,7 +69,14 @@ export function TimeJar({ jar, onLayer, runningLeftMs }: { jar: Jar; onLayer: (l
                 <b>{clock(jar.enrolandoMs)}</b>
               </div>
             )}
-            {inside.map(row)}
+            {inside.filter((l) => l.running).map(row)}
+            {jar.overrunMs > 0 && (
+              <div className="layer enrolando passou" style={{ height: ovH }} role="timer" aria-label="Passou do previsto">
+                <span className="ln">Passou do previsto</span>
+                <b>{clock(jar.overrunMs)}</b>
+              </div>
+            )}
+            {inside.filter((l) => !l.running).map(row)}
           </div>
         </div>
       </div>

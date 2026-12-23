@@ -33,6 +33,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const appts = useLiveQuery(() => db.appts.where('date').equals(date).toArray(), [date], []);
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
+  const [reg, setReg] = useState<number | null>(null);
   useEffect(() => {
     const f = () => setShowDay(true);
     window.addEventListener('mv:open-day', f);
@@ -110,7 +111,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
       {needsWake && <div className="nowcard wake"><WakeCard date={date} now={now} /></div>}
       {fixedFact && <p className="jarfact">{fixedFact}</p>}
-      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.free < 0 && <><br />O que passou da borda pode ficar para outro dia. <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
+      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />O que passou da borda pode ficar para outro dia. <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
       <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />
       {!needsWake && curB && (
         <div className="jarfoot">
@@ -118,11 +119,26 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
           <div className="jarbtns">
             {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
             {cur.running
-              ? <button className="btn primary big grow" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`)}>Terminei</button>
+              ? <button className="btn primary big grow" onClick={() => { setReg(null); ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }}>Já terminei</button>
               : curB.timed || curB.duration >= 10
                 ? <button className="btn primary big grow" onClick={() => start(curB)}>Comecei</button>
                 : <button className="btn primary big grow" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`)}>Feito</button>}
           </div>
+          {cur.running && reg === null && <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => setReg(curB.duration)}>Registrar tempo</button>}
+          {cur.running && reg !== null && (
+            <div className="regtime">
+              <p className="meta" style={{ margin: 0, textAlign: 'center' }}>Quanto tempo levou {lowerFirst(curB.title)}?</p>
+              <div className="rtval" aria-live="polite">{jdur(reg)}</div>
+              <div className="rtbtns">
+                <button onClick={() => setReg(Math.max(5, reg - 5))}>−5</button>
+                <button onClick={() => setReg(reg + 5)}>+5</button>
+                <button onClick={() => setReg(reg + 15)}>+15</button>
+                <button onClick={() => setReg(reg + 30)}>+30</button>
+              </div>
+              <button className="btn primary big" style={{ width: '100%' }} onClick={() => { const m = reg; setReg(null); ui.run(() => A.finishBlockAfter(date, curB.id, m), `Feito: ${curB.title} (${jdur(m)})`); }}>Registrar {jdur(reg)}</button>
+              <div className="linkrow" style={{ justifyContent: 'center', marginTop: 6 }}><button className="link" onClick={() => setReg(null)}>Cancelar</button></div>
+            </div>
+          )}
           <div className="quietrow">
             {!cur.running && <button className="link" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Registrado como feito: ${curB.title}`)}>Já fiz</button>}
             <button className="link" onClick={() => ui.open({ type: 'move', date, blockId: curB.id })}>Mudar horário</button>

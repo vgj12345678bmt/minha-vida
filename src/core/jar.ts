@@ -30,6 +30,10 @@ export interface Jar {
   enrolandoMs: number;
   /** instante (ms) a partir do qual conta o Enrolando, para não perder a conta ao fechar o app */
   enrolandoSince?: number;
+  /** ms que a atividade em andamento já passou do previsto */
+  overrunMs: number;
+  /** atraso do dia: Enrolando agora + o que cada atividade passou do previsto */
+  atrasoMs: number;
   /** minutos livres até dormir (negativo = não cabe) */
   free: number;
   /** minutos do dia em que tudo acaba, nesse ritmo */
@@ -103,7 +107,16 @@ export function computeJar(opts: {
     const at = dayMin(d.time, ds);
     layers.push({ key: `dose@${d.time}`, dose: d, title: `Remédio: ${d.names.join(', ')}`, begin: at, planned: at, duration: 5, remaining: 5, running: false, late: false, over: false });
   }
+  // passou do previsto: atividade em andamento e as já feitas hoje (só as que tiveram tempo medido)
+  let overrunMs = 0;
+  if (current?.running && current.block) overrunMs = Math.max(0, workedMs(events, date, current.block.id, now) - current.block.duration * 60000);
+  let doneOver = 0;
+  for (const b of blocks.filter((x) => x.status === 'done')) {
+    const timed = events.some((e) => e.date === date && e.blockId === b.id && e.type === 'start' && !e.undone);
+    if (timed) doneOver += Math.max(0, workedMs(events, date, b.id, now) - b.duration * 60000);
+  }
+  const atrasoMs = enrolandoMs + overrunMs + doneOver;
   const cur = layers[0] === current ? current : undefined;
   const rest = layers.filter((l) => l !== cur).sort((a, b) => a.begin - b.begin);
-  return { layers: cur ? [cur, ...rest] : rest, current: cur, doneCount, enrolandoMs, enrolandoSince, free, finishAt: t, sleepAt, nowMin };
+  return { layers: cur ? [cur, ...rest] : rest, current: cur, doneCount, enrolandoMs, enrolandoSince, overrunMs, atrasoMs, free, finishAt: t, sleepAt, nowMin };
 }

@@ -44,7 +44,7 @@ await step('Ver o dia inteiro: remédio e água', async () => {
 await page.screenshot({ path: `${shots}/1-hoje.png` });
 await step('Comecei por engano: Desfazer no aviso', async () => {
   await page.getByRole('button', { name: 'Comecei' }).first().click();
-  await page.getByRole('button', { name: 'Terminei' }).waitFor();
+  await page.getByRole('button', { name: 'Já terminei' }).waitFor();
   await page.getByRole('button', { name: 'Desfazer' }).click();
   await page.getByRole('button', { name: 'Comecei' }).first().waitFor();
 });
