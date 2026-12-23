@@ -7,6 +7,9 @@ import { connectHere, disconnectHere, getState, getSyncStatus, startHere, subscr
 import { shareFile } from '../share';
 import { useUI } from '../ui';
 
+/** Muda a cada publicação: serve para conferir se os dois aparelhos estão na mesma versão. */
+export const APP_VERSION = '14.3';
+
 function useSync() { return useSyncExternalStore(subscribeSync, getSyncStatus, getSyncStatus); }
 
 export function SyncPage() {
@@ -86,6 +89,10 @@ export function SyncPage() {
           </>
         )}
         {err && <div className="sub warn" style={{ marginTop: 8 }}>{err}</div>}
+      </div>
+
+      <div className="sub" style={{ textAlign: 'center' }}>
+        Farol versão {APP_VERSION} · fuso deste aparelho: {Intl.DateTimeFormat().resolvedOptions().timeZone} ({clock12(Date.now())})
       </div>
 
       <div className="card">
