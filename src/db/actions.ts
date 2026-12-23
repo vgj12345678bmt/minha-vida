@@ -74,7 +74,7 @@ export async function ensurePlan(date: string, persist?: boolean): Promise<DayPl
     // dia futuro ainda intocado, feito por modelo: vira dia do zero (ela monta)
     if (s0 && (s0.dayMode ?? 'zero') === 'zero' && existing.templateId !== 'zero' && !existing.adjusted
       && date >= logicalDate(Date.now(), s0.dayStartHour) && existing.blocks.every((x) => x.status === 'planned')
-      && !(await db.events.where('date').equals(date).count())) {
+      && !(await db.events.where('date').equals(date).filter((e) => e.type !== 'seen').count())) {
       const z = zeroPlan(date, s0);
       await syncStudyBlocks(z, s0);
       for (const o of await db.objectives.toArray()) insertObjectiveBlocks(z, o, s0.dayStartHour);

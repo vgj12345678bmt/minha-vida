@@ -22,6 +22,7 @@ const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').mat
 
 export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const ui = useUI();
+  useRecordSeen(date);
   const now = useNow(1000);
   const [plan, setPlan] = useState<DayPlan>();
   const live = useLiveQuery(() => db.plans.get(date), [date]);
@@ -64,7 +65,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
 
   const greet = hour < 12 && hour >= 4 ? 'Bom dia' : hour < 18 && hour >= 12 ? 'Boa tarde' : 'Boa noite';
   const backupOld = !settings.lastBackupAt || now - settings.lastBackupAt > 7 * 86400_000;
-  const usedFor3Days = events.length > 0;
+  const usedFor3Days = events.some((e) => e.type !== 'seen');
 
   const st = (b: PlanBlock) => dayMin(b.start, settings.dayStartHour);
   const cands = [f.block, ...f.after].filter((b): b is PlanBlock => !!b && b.status === 'planned' && b.category !== 'sono');
@@ -97,7 +98,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const taken = new Set(events.filter((e) => e.type === 'med' && !e.undone).map((e) => `${e.data?.medId}@${e.data?.time}`));
   const doseMap = new Map<string, string[]>();
   for (const m of meds.filter((x) => x.active)) for (const t of m.times) if (!taken.has(`${m.id}@${t}`) && dayMin(t, settings.dayStartHour) >= nm - 60) doseMap.set(t, [...(doseMap.get(t) ?? []), m.name]);
-  const jar = computeJar({ plan, events, doses: [...doseMap].map(([time, names]) => ({ time, names })), now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: Math.max(wake?.ts ?? 0, seenToday(date, now)) });
+  const jar = computeJar({ plan, events, doses: [...doseMap].map(([time, names]) => ({ time, names })), now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: Math.max(wake?.ts ?? 0, firstSeen(date, now, events)) });
   const cur = jar.current;
   const curB = cur?.block;
   const runLeft = cur?.running ? cur.remaining * 60000 : undefined;
@@ -328,13 +329,35 @@ export function FocusCard({ date, settings, focus: f, onStart, now }: { date: st
   );
 }
 
-/** Primeira vez que ela abriu o app neste dia: o Enrolando não conta antes disso. */
-function seenToday(date: string, now: number): number {
+/**
+ * Primeira vez que ela abriu o app neste dia, em qualquer aparelho: o Enrolando não conta antes disso.
+ * Cada aparelho registra a sua como evento 'seen' (sincronizado); vale a mais cedo.
+ */
+function firstSeen(date: string, now: number, events: { type: string; ts: number; undone?: boolean }[]): number {
+  let local = now;
   try {
     const k = `mv:seen:${date}`;
     const v = Number(localStorage.getItem(k));
-    if (v) return v;
-    localStorage.setItem(k, String(now));
+    if (v) local = v;
+    else localStorage.setItem(k, String(now));
   } catch { /* sem armazenamento: conta pelo planejado */ }
-  return now;
+  const synced = events.filter((e) => e.type === 'seen' && !e.undone).map((e) => e.ts);
+  return Math.min(local, ...synced);
+}
+
+/** Guarda (uma vez por aparelho e por dia) a primeira abertura, para o outro aparelho usar o mesmo início. */
+export function useRecordSeen(date: string) {
+  useEffect(() => {
+    void (async () => {
+      let ts = Date.now();
+      let device = 'web';
+      try {
+        ts = Number(localStorage.getItem(`mv:seen:${date}`)) || ts;
+        device = localStorage.getItem('mv:device') ?? '';
+        if (!device) { device = Math.random().toString(36).slice(2, 10); localStorage.setItem('mv:device', device); }
+      } catch { /* */ }
+      const id = `seen-${date}-${device}`;
+      if (!(await db.events.get(id))) await db.events.put({ id, ts, date, type: 'seen' });
+    })();
+  }, [date]);
 }
