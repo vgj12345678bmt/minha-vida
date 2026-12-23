@@ -983,3 +983,4 @@ input, select, textarea { background: #fff; border: 1.5px solid var(--edge); bor
 .moneyshort .card { text-align: left; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .moneyshort b { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
 @media (max-width: 420px) { .moneyshort { grid-template-columns: 1fr; } }
+.sub.warn { color: var(--warn-ink); }

@@ -13,9 +13,10 @@ import { PageHead } from '../../components/PageHead';
 import { usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
 import { Ajustes, Dados, Rotinas } from '../MinhaVida';
+import { SyncPage } from '../../components/SyncPage';
 
 export function AjustesPage({ settings, today }: { settings: Settings; today: string }) {
-  const [tab, setTab] = usePersistent<'tempo' | 'semana' | 'rotinas' | 'dados' | 'prefs' | 'frases'>('adjTab', 'tempo');
+  const [tab, setTab] = usePersistent<'tempo' | 'semana' | 'rotinas' | 'dados' | 'prefs' | 'frases' | 'sync'>('adjTab', 'tempo');
   useEffect(() => {
     const f = () => { try { setTab(JSON.parse(localStorage.getItem('mv:adjTab') ?? '"tempo"')); } catch { /* */ } };
     window.addEventListener('mv:adj-tab', f);
@@ -25,13 +26,14 @@ export function AjustesPage({ settings, today }: { settings: Settings; today: st
     <div>
       <PageHead title="Ajustes" />
       <div className="chips scroll" style={{ marginBottom: 16 }}>
-        {([['tempo', 'Tempo real'], ['semana', 'Revisão semanal'], ['rotinas', 'Modelos de dia'], ['frases', 'Minhas frases'], ['dados', 'Cópia de segurança'], ['prefs', 'Preferências']] as const).map(([k, l]) => (
+        {([['sync', 'iPhone, Mac e avisos'], ['tempo', 'Tempo real'], ['semana', 'Revisão semanal'], ['rotinas', 'Modelos de dia'], ['frases', 'Minhas frases'], ['dados', 'Cópia de segurança'], ['prefs', 'Preferências']] as const).map(([k, l]) => (
           <button key={k} className={`chip${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       {tab === 'tempo' && <TempoReal settings={settings} today={today} />}
       {tab === 'semana' && <RevisaoSemanal settings={settings} today={today} />}
       {tab === 'rotinas' && <Rotinas settings={settings} />}
+      {tab === 'sync' && <SyncPage />}
       {tab === 'dados' && <Dados settings={settings} today={today} />}
       {tab === 'prefs' && <Prefs settings={settings} />}
       {tab === 'frases' && <Frases settings={settings} />}

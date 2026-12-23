@@ -40,6 +40,7 @@ export class MinhaVidaDB extends Dexie {
   studyMeta!: EntityTable<StudyMeta, 'id'>;
   debts!: EntityTable<Debt, 'id'>;
   expenses!: EntityTable<Expense, 'id'>;
+  kv!: EntityTable<{ k: string; v: unknown }, 'k'>;
 
   constructor(name = 'minha-vida') {
     super(name);
@@ -86,6 +87,10 @@ export class MinhaVidaDB extends Dexie {
     });
     this.version(5).stores({
       expenses: 'id, date',
+    });
+    // v6: estado da sincronização deste aparelho (não entra no backup nem na sincronização).
+    this.version(6).stores({
+      kv: 'k',
     });
   }
 }

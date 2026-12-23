@@ -11,8 +11,33 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  build:
+  # Servidor do Farol (sincronização e avisos) na conta Cloudflare gratuita dela.
+  # Só roda se o segredo CLOUDFLARE_API_TOKEN existir; se falhar, o app é publicado mesmo assim.
+  worker:
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          node-version: 22
+      - name: Publicar o servidor
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: worker
+        run: |
+          npm ci
+          npx wrangler deploy > /tmp/deploy.log 2>&1 || { grep -v -i "workers.dev" /tmp/deploy.log; exit 1; }
+          echo "Servidor publicado."
+  build:
+    needs: worker
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      VITE_SYNC_URL: https://farol-sync.farol-k7q2.workers.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

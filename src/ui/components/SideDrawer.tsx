@@ -85,6 +85,7 @@ export function SideDrawer({ today }: { today: string }) {
     ], pages: ['financas', 'devendo', 'gastos'] },
     { key: 'page:inbox', label: 'Ideias', go: page('inbox'), kids: [] },
     { key: 'page:ajustes', label: 'Ajustes', go: page('ajustes'), kids: [
+      ['iPhone, Mac e avisos', adj('sync')],
       ['Minhas frases', adj('frases')],
       ['Modelos de dia', adj('rotinas')],
       ['Tempo real', adj('tempo')],
