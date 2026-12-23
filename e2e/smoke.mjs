@@ -69,10 +69,10 @@ await step('Concluí', async () => {
 });
 await step('captura rápida', async () => {
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-  await page.getByRole('button', { name: 'Tirar da cabeça' }).click();
+  await page.getByRole('button', { name: 'Registrar ou tirar da cabeça' }).click();
   await page.locator('textarea').fill('Comprar lentes de contato');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByText('Guardado na caixa de entrada').waitFor();
+  await page.getByText('Guardado em Ideias').waitFor();
 });
 await step('desafios do dia aparecem e trocam', async () => {
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
@@ -177,7 +177,7 @@ await step('Objetivo com números: verificador de alinhamento', async () => {
   await page.getByText(/O plano não cabe/).waitFor();
   await page.screenshot({ path: `${shots}/5-objetivo.png` });
   await page.getByRole('button', { name: 'Fechar' }).click();
-  await page.getByRole('button', { name: 'Mais', exact: true }).click();
+  await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
   await page.screenshot({ path: `${shots}/7-mais.png` });
 });
 await step('Finanças: conta, tipo de plantão, meta do mês, compra consciente', async () => {
@@ -271,7 +271,7 @@ await step('layout de Mac', async () => {
   await p2.mouse.up();
   await p2.getByText(/Movido para/).waitFor();
   await p2.screenshot({ path: `${shots}/mac-semana.png` });
-  await p2.getByRole('button', { name: 'Mais', exact: true }).click();
+  await p2.getByRole('button', { name: 'Abrir o menu' }).click(); await p2.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
   await p2.screenshot({ path: `${shots}/mac-mais.png` });
   await mac.close();
 });

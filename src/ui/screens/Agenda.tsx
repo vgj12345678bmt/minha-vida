@@ -8,7 +8,7 @@ import { CAT_COLOR } from '../colors';
 import { blockColor, hoursText, IdxRow } from '../components/Book';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
-import { IconBack } from '../icons';
+import { IconBack, IconCheck } from '../icons';
 import { useNow } from '../hooks';
 import { useUI } from '../ui';
 import { DayTimeline } from '../components/DayTimeline';
@@ -69,7 +69,10 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                       <div className="idx wlist">
                         {visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside).map((b) => (
                           <IdxRow key={b.id} color={blockColor(b)} name={b.title} end={h12(b.start)} done={b.status === 'done'}
-                            onClick={() => (p.preview ? setEditing(d) : ui.open({ type: 'block', date: d, blockId: b.id }))} />
+                            onClick={() => (p.preview ? setEditing(d) : ui.open({ type: 'block', date: d, blockId: b.id }))}
+                            after={<button className={`check${b.status === 'done' ? ' on' : ''}`} aria-label={b.status === 'done' ? `Desmarcar ${b.title}` : `Marcar ${b.title} como feito`}
+                              onClick={() => ui.run(async () => { if (p.preview) await A.ensurePlan(d, true); return b.status === 'done' ? A.reopenBlock(d, b.id) : A.finishBlock(d, b.id); }, b.status === 'done' ? `Desmarcado: ${b.title}` : `Feito: ${b.title}`)}>
+                              {b.status === 'done' && <IconCheck />}</button>} />
                         ))}
                         {!visibleBlocks(p).some((b) => b.category !== 'sono') && <p className="empty">Dia livre.</p>}
                         <div className="quietrow" style={{ justifyContent: 'flex-start', gap: 4 + 'px 22px' }}>
@@ -103,7 +106,7 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
             )}
             <WeekGoals date={date} />
             {date === today && <Challenges date={date} />}
-            <p className="meta" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Mais › Ajustes › Modelos de dia.</p>
+            <p className="meta" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Menu › Ajustes › Modelos de dia.</p>
           </div>
         </div>
       )}

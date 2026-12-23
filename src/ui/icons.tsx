@@ -12,3 +12,4 @@ export const IconMap = () => (<svg viewBox="0 0 24 24" {...p}><circle cx="12" cy
 export const IconDots = () => (<svg viewBox="0 0 24 24" {...p}><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></svg>);
 export const IconLock = () => (<svg viewBox="0 0 24 24" {...p} strokeWidth={2}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>);
 export const IconFlag = () => (<svg viewBox="0 0 24 24" {...p}><path d="M6 21V4M6 5c4-2 7 2 12 0v8c-5 2-8-2-12 0" /></svg>);
+export const IconBook = () => (<svg viewBox="0 0 24 24" {...p}><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 006.5 23H20v-5" /></svg>);

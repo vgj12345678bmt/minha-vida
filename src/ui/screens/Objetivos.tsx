@@ -1,7 +1,8 @@
 // Mapa de objetivos: um mapa mental em anéis.
 // Centro = Minha vida. Anéis = horizontes (1 ano mais perto do centro, 1 semana na borda).
 // Linhas ligam cada objetivo ao objetivo maior do qual faz parte.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { StudyPlanMap } from '../components/StudyPlanMap';
 import { GoalScene, type SceneGoal } from '../components/GoalScene';
 import { useStudy } from '../components/Study';
 import { isStudy, progressOf } from '../../core/study';
@@ -369,6 +370,7 @@ function whenText(a: ObjectiveAction) {
 
 export function ObjetivosTab({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
+  void ui;
   const { items: sItems, meta: sMeta } = useStudy();
   const all = useLiveQuery(() => db.objectives.toArray(), [], []);
   const plans = useLiveQuery(() => db.plans.where('date').between(addDaysLocal(today, -40), addDaysLocal(today, 40), true, true).toArray(), [today], []);
@@ -378,7 +380,15 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
   const [editing, setEditing] = useState<Partial<Objective> | null>(null);
   const [action, setAction] = useState<Partial<ObjectiveAction> | null>(null);
   const visible = all.filter((o) => o.state !== 'done');
-  const sel = visible.find((o) => o.id === selId) ?? visible[0];
+  const studySel = !!selId?.startsWith('study:') && !!sMeta;
+  const sel = studySel ? undefined : visible.find((o) => o.id === selId) ?? visible[0];
+  useEffect(() => {
+    const onSel = () => { try { setSelId(JSON.parse(localStorage.getItem('mv:objSel') ?? 'null')); } catch { /* */ } setTimeout(() => document.getElementById('obj-detail')?.scrollIntoView({ behavior: 'smooth' }), 80); };
+    const onNew = () => setEditing({ horizon: '1m' });
+    window.addEventListener('mv:obj-sel', onSel);
+    window.addEventListener('mv:obj-new', onNew);
+    return () => { window.removeEventListener('mv:obj-sel', onSel); window.removeEventListener('mv:obj-new', onNew); };
+  });
 
   if (overview) return <ObjetivosPage today={today} onBack={() => setOverview(false)} />;
 
@@ -412,12 +422,7 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
   }));
   const allGoals = [...studyGoals, ...objGoals];
   const pickGoal = (id: string) => {
-    if (id.startsWith('study:')) {
-      ui.goPage('estudos');
-      ui.setTab('mais');
-      return;
-    }
-    setSelId(id);
+    setSelId(id.startsWith('study:') ? 'study:mapa' : id);
     setTimeout(() => document.getElementById('obj-detail')?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
@@ -433,7 +438,7 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
       {allGoals.length > 0 && (
         <div className="goallist">
           {allGoals.map((g) => (
-            <button key={g.id} className={sel?.id === g.id ? 'on' : ''} onClick={() => pickGoal(g.id)}>
+            <button key={g.id} className={(studySel ? g.id.startsWith('study:') : sel?.id === g.id) ? 'on' : ''} onClick={() => pickGoal(g.id)}>
               <i style={{ background: g.color }} />
               <span className="grow">{g.name}<small>{g.sub}</small></span>
               <b>{g.pct}%</b>
@@ -442,8 +447,9 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
         </div>
       )}
       <div id="obj-detail" />
+      {studySel && <StudyPlanMap today={today} />}
 
-      {!sel ? (
+      {studySel ? null : !sel ? (
         <div className="card" style={{ textAlign: 'center', padding: 24 }}>
           <div className="ttl" style={{ fontSize: 18 }}>Coloque um objetivo no centro</div>
           <p className="meta" style={{ margin: '8px 0 16px' }}>Por exemplo: “Me alimentar bem” em 1 mês. Depois diga o que fazer todo dia, toda semana e todo mês. Cada ação entra sozinha na sua agenda.</p>

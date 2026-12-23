@@ -1,7 +1,7 @@
 import { allPhrases, MOMENT_LABEL, MOMENTS, phraseText, type Moment } from '../../../core/phrases';
 import { addMyPhrase, removeMyPhrase, togglePhrase } from '../../../db/phrases';
 // Revisões e ajustes: tempo real (previsto × realizado), revisão semanal, rotinas (modelos), dados e preferências.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, formatMinutes } from '../../../core/dates';
 import { alignment, ALIGNMENT_LABEL } from '../../../core/objectives';
@@ -16,6 +16,11 @@ import { Ajustes, Dados, Rotinas } from '../MinhaVida';
 
 export function AjustesPage({ settings, today }: { settings: Settings; today: string }) {
   const [tab, setTab] = usePersistent<'tempo' | 'semana' | 'rotinas' | 'dados' | 'prefs' | 'frases'>('adjTab', 'tempo');
+  useEffect(() => {
+    const f = () => { try { setTab(JSON.parse(localStorage.getItem('mv:adjTab') ?? '"tempo"')); } catch { /* */ } };
+    window.addEventListener('mv:adj-tab', f);
+    return () => window.removeEventListener('mv:adj-tab', f);
+  });
   return (
     <div>
       <PageHead title="Ajustes" />

@@ -38,7 +38,7 @@ async function run(name, ctxOpts, time) {
     if (!FILE) await page.getByRole('button', { name: 'Levantei' }).click();
   });
   await step('importar o plano pelo arquivo', async () => {
-    await page.getByRole('button', { name: 'Mais', exact: true }).click();
+    await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
     await page.getByRole('button', { name: /Estudos/ }).first().click();
     await page.getByText('Importar meu plano').waitFor();
     const buf = FILE ? undefined : Buffer.from(JSON.stringify(synthetic()));

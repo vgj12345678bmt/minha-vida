@@ -202,7 +202,7 @@ function RoutineSteps({ routineId, date, blockId }: { routineId: string; date: s
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <span className="label">{r.name}</span>
-      {!r.steps.length && <p className="meta" style={{ marginTop: 6 }}>Sem passos cadastrados. Cadastre uma vez em Mais › Autocuidado.</p>}
+      {!r.steps.length && <p className="meta" style={{ marginTop: 6 }}>Sem passos cadastrados. Cadastre uma vez em Menu › Autocuidado.</p>}
       <div className="stack tight" style={{ marginTop: 8 }}>
         {r.steps.map((s, i) => {
           const on = done.includes(s.id);

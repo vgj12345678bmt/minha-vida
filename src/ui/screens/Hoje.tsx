@@ -30,6 +30,11 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const tomorrow = addDays(date, 1);
   const tomorrowPlan = useLiveQuery(() => db.plans.get(tomorrow), [tomorrow]);
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
+  useEffect(() => {
+    const f = () => setShowDay(true);
+    window.addEventListener('mv:open-day', f);
+    return () => window.removeEventListener('mv:open-day', f);
+  });
 
   if (!plan) return <div className="empty">Carregando…</div>;
 

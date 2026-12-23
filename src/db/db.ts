@@ -1,3 +1,4 @@
+import type { Debt } from '../core/types';
 import Dexie, { type EntityTable } from 'dexie';
 import type {
   AppEvent, Appt, CardioLog, CareCycle, CareRoutine, Challenge, Course, DayPlan, DayTemplate, Ficha, FinAccount, FinBill,
@@ -37,6 +38,7 @@ export class MinhaVidaDB extends Dexie {
   finMonths!: EntityTable<FinMonth, 'month'>;
   studyItems!: EntityTable<StudyItem, 'id'>;
   studyMeta!: EntityTable<StudyMeta, 'id'>;
+  debts!: EntityTable<Debt, 'id'>;
 
   constructor(name = 'minha-vida') {
     super(name);
@@ -77,6 +79,10 @@ export class MinhaVidaDB extends Dexie {
       studyItems: 'id, date, status, kind, course',
       studyMeta: 'id',
     });
+    // v4: quem está me devendo.
+    this.version(4).stores({
+      debts: 'id, person, paid',
+    });
   }
 }
 
@@ -90,5 +96,5 @@ export function setDb(d: MinhaVidaDB) {
 export const ALL_TABLES = [
   'settings', 'templates', 'plans', 'events', 'items', 'meds', 'objectives', 'appts', 'routines', 'cycles', 'products',
   'fichas', 'workouts', 'cardio', 'measures', 'mealFavs', 'meals', 'sleep', 'courses', 'challenges', 'accounts',
-  'buckets', 'bills', 'workTypes', 'workLogs', 'wishes', 'finMonths', 'studyItems', 'studyMeta',
+  'buckets', 'bills', 'workTypes', 'workLogs', 'wishes', 'finMonths', 'studyItems', 'studyMeta', 'debts',
 ] as const;

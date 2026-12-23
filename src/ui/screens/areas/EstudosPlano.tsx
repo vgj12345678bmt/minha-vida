@@ -1,6 +1,6 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
 import { StudyCard } from '../../components/Study';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayWord, formatMinutes, weekdayName } from '../../../core/dates';
 import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
@@ -80,6 +80,11 @@ export function EstudosPlano({ today }: { today: string }) {
   const [detail, setDetail] = useState<StudyItem | null>(null);
   const [dayOpen, setDayOpen] = useState<string | null>(null);
   const study = useMemo(() => items.filter(isStudy), [items]);
+  useEffect(() => {
+    const f = () => { try { setView(JSON.parse(localStorage.getItem('mv:study:view') ?? '"cursos"')); } catch { /* */ } setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 80); };
+    window.addEventListener('mv:study-view', f);
+    return () => window.removeEventListener('mv:study-view', f);
+  });
   if (!ready) return null;
   if (!meta || !items.length) return <ImportStudy />;
 

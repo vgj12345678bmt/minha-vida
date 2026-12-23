@@ -234,7 +234,19 @@ export interface Settings {
   reviewTime: string; // horário da revisão noturna
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
+
+/** Quem está me devendo: um registro por coisa emprestada ou valor. */
+export interface Debt {
+  id: string;
+  person: string;
+  text: string;
+  amount?: number;
+  date: string;
+  paid: 0 | 1;
+  paidAt?: number;
+  createdAt: number;
+}
 
 // ---------- Compromissos (fonte única para consultas, plantões e cuidados marcados) ----------
 export interface Appt {

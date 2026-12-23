@@ -1,4 +1,5 @@
 import { MAIS_ART } from '../art/mais';
+import { DevendoPage } from './areas/Devendo';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, fromMin, longDate, h12, clock12 } from '../../core/dates';
@@ -34,7 +35,9 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
     ['saude', 'Treino e corpo', 'Academia, cardio, medidas'],
     ['alimentacao', 'Comida, água e sono', 'Refeições, água, descanso'],
     ['financas', 'Dinheiro', 'Metas, compras, plantões e GO'],
-    ['inbox', 'Ideias', 'Caixa de entrada e “um dia eu faço”', inbox ? `${inbox} para organizar` : undefined],
+    ['inbox', 'Ideias', 'O que você tirou da cabeça', inbox ? `${inbox} para organizar` : undefined],
+    ['pendencias', 'Pendências', 'Coisas para fazer um dia'],
+    ['devendo', 'Quem me deve', 'O que cada pessoa está devendo'],
     ['ajustes', 'Ajustes', 'Modelos de dia, frases, cópia de segurança'],
   ];
   return (
@@ -63,7 +66,9 @@ function PageRouter({ page, settings, today }: { page: string; settings: Setting
     case 'saude-meds': return <MedsEstoquePage settings={settings} today={today} />;
     case 'estudos': return <EstudosPage settings={settings} today={today} />;
     case 'financas': return <FinancasPage today={today} />;
-    case 'inbox': return (<div><PageHead title="Ideias" sub="Ideias, notas, dúvidas e pendências" /><Inbox /><div className="section"><span className="label">Um dia eu faço</span></div><Pendencias today={today} /></div>);
+    case 'inbox': return (<div><PageHead title="Ideias" sub="Ideias, notas e dúvidas que você tirou da cabeça" /><Inbox /></div>);
+    case 'pendencias': return (<div><PageHead title="Pendências" sub="Coisas para fazer um dia, sem data marcada" /><Pendencias today={today} /></div>);
+    case 'devendo': return <DevendoPage today={today} />;
     case 'ajustes': return <AjustesPage settings={settings} today={today} />;
     default: return <div><PageHead title="Página" /><div className="empty">Página não encontrada.</div></div>;
   }
