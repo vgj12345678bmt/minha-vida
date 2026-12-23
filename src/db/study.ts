@@ -26,6 +26,7 @@ export async function importStudyFile(raw: unknown): Promise<{ count: number; st
     days: f.days,
     importedAt: Date.now(),
     overloadMin: prevMeta?.overloadMin ?? STUDY_DEFAULT_OVERLOAD,
+    courseShort: f.courseShort && typeof f.courseShort === 'object' ? f.courseShort : prevMeta?.courseShort,
   };
   const ids = new Set(merged.map((i) => i.id));
   const removed = existing.filter((i) => !ids.has(i.id));

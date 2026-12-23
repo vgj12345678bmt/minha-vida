@@ -1,7 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
+import { liveQuery } from 'dexie';
 import { App } from './ui/App';
+import { db } from './db/db';
+import { setCourseShort } from './core/study';
 import { startAutoPush } from './sync/push';
 import { startAutoSync, SYNC_URL } from './sync/sync';
 import '@fontsource/figtree/latin-400.css';
@@ -33,3 +36,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Nomes curtos dos cursos (do arquivo privado) para "ATB · Aula 1".
+liveQuery(() => db.studyMeta.get('main')).subscribe({ next: (m) => setCourseShort(m?.courseShort), error: () => {} });
