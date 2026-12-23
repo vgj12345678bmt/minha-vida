@@ -21,7 +21,8 @@ export function pushItems(opts: {
   const before = opts.before ?? 10;
   const sleepPrep = opts.sleepPrep ?? 45;
   const out: PushItem[] = [];
-  const add = (at: number, title: string, body: string, tag: string) => { if (at > now + 30_000) out.push({ at, title, body, tag }); };
+  // Cada aviso tem etiqueta própria: com a mesma etiqueta, o iPhone troca o anterior em silêncio, sem tocar.
+  const add = (at: number, title: string, body: string, tag: string) => { if (at > now + 30_000) out.push({ at, title, body, tag: `${tag}-${Math.round(at / 60_000)}`.slice(0, 64) }); };
   for (const plan of opts.plans) {
     for (const b of alarmBlocks(plan)) {
       const t = neutralTitle(b);
