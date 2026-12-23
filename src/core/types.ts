@@ -214,6 +214,8 @@ export interface Settings {
   midnightDay?: boolean;
   /** 'zero' (padrão): cada dia novo vem só com acordar, banho, dormir e os estudos do dia; 'modelo': usa os modelos de dia */
   dayMode?: 'zero' | 'modelo';
+  /** tela Hoje: 'arvore' (laranjeira, padrão desde a v16) ou 'pote' */
+  hojeView?: 'arvore' | 'pote';
   id: 'main';
   onboarded: boolean;
   wakeTime: string;

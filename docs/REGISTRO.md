@@ -130,3 +130,10 @@ Outras decisões de construção:
 - Título de aula: "Curso · Aula N · nome" (taskTitle). Os blocos já criados são renomeados. Códigos soltos (A03) saíram das telas.
 - Hoje: cartão branco "Agora/Em andamento" com curso e aula em cima e o nome grande; tópicos, pergunta e "Parei aqui" só depois de "Comecei"; links Já fiz · Ver a aula · Mudar horário · Tá difícil. "Montar hoje/amanhã" saiu da Hoje e do Menu: fica na Semana, dentro do dia. Aviso de cópia de segurança entrou no "Falta completar", que agora mostra um item por vez e alterna a cada 7 s.
 - v15.1: nome curto do curso ("Curso · Aula 1 · nome") para o número nunca ser cortado no pote. Os nomes curtos vêm só do arquivo privado (`courseShort`, guardado em studyMeta ao importar de novo, que mantém datas e marcações); sem eles, nome até 12 letras, senão primeira palavra, senão corte.
+
+## v16 — Laranjeira na Hoje (23/12, ideia dela)
+- `components/OrangeTree.tsx` (lógica) + `components/treeArt.ts` (desenho final copiado da prévia aprovada; trocar o desenho só ali). Usa o mesmo `computeJar`; nada é gravado além do que já era.
+- Uma laranja por atividade: do acordar (embaixo à esquerda) sobe, vira e desce até Dormir (embaixo à direita). Agora = cartão branco com contorno; minhoca só na de agora enquanto enrola (furos/entrada/saída por minutos); podre = só as do fim do dia, pelos últimos 45 min de folga das que ainda cabem (`rotOf`); caídas = `over`, no chão com o nome; cesto com as colhidas e "Já feito". Remédio com cápsula, nunca apodrece nem se move.
+- Toque: Mudar de lugar (toca em quem vem depois; Dormir = por último; grava com moveBlockTo em planned−1), Já fiz, Mudar horário/outro dia, Mais opções. Caída: Pôr de volta, Plantar em outro dia. Hora marcada (kind fixed) não muda de lugar.
+- Pote continua: Ajustes › Preferências › Tela Hoje (Laranjeira | Pote), `settings.hojeView`.
+- Pendente: furos depois de "Comecei" (hoje somem junto com a minhoca).

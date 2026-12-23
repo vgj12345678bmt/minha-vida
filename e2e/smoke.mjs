@@ -23,15 +23,24 @@ await step('onboarding', async () => {
   await page.getByRole('button', { name: 'Pôr', exact: true }).click();
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Levantei' }).waitFor();
-  await page.locator('.jar').waitFor();
+  await page.locator('.tree').waitFor();
 });
 await page.screenshot({ path: `${shots}/0-acordei.png` });
 await step('Levantei leva ao banho', async () => {
   await page.getByRole('button', { name: 'Levantei' }).click();
   await page.getByText(/Acordou às \d{1,2}:\d\d/).waitFor();
-  await page.locator('.layer.cur', { hasText: 'Banho da manhã' }).waitFor();
+  await page.locator('.tree .or.now', { hasText: 'Banho da manhã' }).waitFor();
 });
 await page.screenshot({ path: `${shots}/1-hoje.png` });
+await step('Laranjeira: mudar de lugar (Dormir = por último) e desfazer', async () => {
+  await page.locator('.tree .or.now').click();
+  await page.getByRole('button', { name: 'Mudar de lugar' }).click();
+  await page.locator('.pickbar').waitFor();
+  await page.locator('.tree .or.dm').click();
+  await page.getByText(/Banho da manhã: por último/).waitFor();
+  await page.getByRole('button', { name: 'Desfazer' }).first().click();
+  await page.locator('.tree .or.now', { hasText: 'Banho da manhã' }).waitFor();
+});
 await step('Ver o dia inteiro: remédio e água', async () => {
   await page.getByRole('button', { name: 'Ver o dia inteiro' }).click();
   await page.getByText('Manhã', { exact: true }).waitFor();
@@ -107,7 +116,7 @@ await step('Mudar horário: atalho +30 min, sem ir para a agenda', async () => {
   await page.getByText('Quando você quer fazer isso?').waitFor();
   await page.getByRole('button', { name: /^\+30 min/ }).click();
   await page.getByRole('button', { name: /^Mudar para \d{1,2}:\d\d$/ }).click();
-  await page.locator('.jar').waitFor();
+  await page.locator('.tree').waitFor();
 });
 await step('Já fiz', async () => {
   await page.waitForTimeout(300);
@@ -275,7 +284,7 @@ await step('layout de Mac', async () => {
   await p2.getByText('Que horas você quer acordar?').waitFor();
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByRole('button', { name: 'Levantei' }).click();
-  await p2.locator('.jar').first().waitFor();
+  await p2.locator('.tree').first().waitFor();
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Montar hoje' }).first().click();
   for (const t of ['Almoço', 'Jantar', 'Academia', 'Café da manhã']) await p2.locator('.pickgrid button', { hasText: t }).first().click();

@@ -63,7 +63,7 @@ async function run(name, ctxOpts, time) {
   }
   await step('Hoje: a aula aparece dentro da atividade de agora, sem cartão repetido', async () => {
     await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-    await page.locator('.jar .layer', { hasText: 'Tema C1-01' }).first().waitFor();
+    await page.locator('.tree .or', { hasText: 'Tema C1-01' }).first().waitFor();
     if (await page.locator('.studyfocus').count()) throw new Error('cartão de estudo repetido na Hoje');
   });
   await step('Estudos mostra uma tarefa por vez', async () => {

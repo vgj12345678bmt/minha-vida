@@ -16,6 +16,9 @@ import { useUI } from '../ui';
 import { Fazendo } from './Piloto';
 import { computeJar, type JarLayer } from '../../core/jar';
 import { TimeJar, dur as jdur } from '../components/TimeJar';
+import { OrangeTree } from '../components/OrangeTree';
+import { Sheet } from '../components/Sheet';
+import { fromMin } from '../../core/dates';
 import { setMastheadSub } from '../ui';
 
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -36,6 +39,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
   const [reg, setReg] = useState<number | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [tapped, setTapped] = useState<JarLayer | null>(null);
   const [seenKey, setSeenKey] = useState<string | null>(readSeen);
   useEffect(() => {
     const f = () => setShowDay(true);
@@ -107,7 +112,24 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   void next; void free; void first;
   const jarTitle = jar.free >= 0 ? `Sobram ${jdur(jar.free).replace(' min', ' min')}` : 'Já não cabe tudo hoje';
   setTimeout(() => setMastheadSub('hoje', `${wd}, ${d.getDate()} · página ${doy}`, jarTitle), 0);
+  const tree = (settings.hojeView ?? 'arvore') === 'arvore';
+  const pickL = picking ? jar.layers.find((l) => l.key === picking) : undefined;
+  const onPickTarget = (t?: JarLayer) => {
+    const b = pickL?.block;
+    setPicking(null);
+    if (!b) return;
+    const inside = jar.layers.filter((l) => !l.over && !l.dose && l.block !== b);
+    const at = t ? t.planned - 1 : (inside[inside.length - 1]?.planned ?? jar.nowMin) + 1;
+    const where = t ? `antes de ${lowerFirst(t.title)}` : 'por último';
+    ui.run(() => A.moveBlockTo(date, b.id, fromMin(at)), `${b.title}: ${where}`);
+  };
+  const startPick = (l: JarLayer) => {
+    setTapped(null);
+    if (l.block?.kind === 'fixed') { ui.toast('Esta tem hora marcada. Para mudar, use Mudar horário.'); return; }
+    setPicking(l.key);
+  };
   const onLayer = (l: JarLayer) => {
+    if (tree && !l.dose) { setTapped(l); return; }
     if (l.dose) { ui.run(async () => A.logDose({ time: l.dose!.time, meds: meds.filter((m) => l.dose!.names.includes(m.name) && m.times.includes(l.dose!.time)) }), `Tomei (${h12(l.dose.time)})`); return; }
     ui.open({ type: 'block', date, blockId: l.block!.id });
   };
@@ -116,8 +138,29 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
       {needsWake && <div className="nowcard wake"><WakeCard date={date} now={now} /></div>}
       {fixedFact && <p className="jarfact">{fixedFact}</p>}
-      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />O que passou da borda pode ficar para outro dia. <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
-      <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />
+      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />{tree ? 'O que caiu pode ficar para outro dia. ' : 'O que passou da borda pode ficar para outro dia. '}<button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
+      {tree && picking && pickL && (
+        <div className="pickbar" role="status">
+          <p><b>Mudar de lugar: {pickL.title}</b>Toque em quem vem logo depois. Dormir põe por último.</p>
+          <button className="link" onClick={() => setPicking(null)}>Cancelar</button>
+        </div>
+      )}
+      {tree
+        ? <OrangeTree jar={jar} sleepLabel={h12(settings.sleepTime)} runningLeftMs={runLeft} picking={picking} onTap={onLayer} onPickTarget={onPickTarget} />
+        : <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />}
+      {tapped && tapped.block && (() => { const b = tapped.block!; const fell = tapped.over; return (
+        <Sheet onClose={() => setTapped(null)} title={b.title}>
+          <p className="meta" style={{ margin: '0 0 12px' }}>{fell ? 'Caiu: não cabe mais hoje.' : `${t12(tapped.begin)} · ${jdur(tapped.duration)}`}</p>
+          <div className="stack">
+            {fell
+              ? <button className="btn primary" onClick={() => startPick(tapped)}>Pôr de volta na árvore</button>
+              : !tapped.running && <button className="btn primary" onClick={() => startPick(tapped)}>Mudar de lugar</button>}
+            {!tapped.running && <button className="btn" onClick={() => { setTapped(null); ui.run(() => A.finishBlock(date, b.id), `Colhida: ${b.title}`); }}>Já fiz</button>}
+            <button className="btn" onClick={() => { setTapped(null); ui.open({ type: 'move', date, blockId: b.id }); }}>{fell ? 'Plantar em outro dia' : 'Mudar horário ou deixar para outro dia'}</button>
+            <button className="btn ghost" onClick={() => { setTapped(null); ui.open({ type: 'block', date, blockId: b.id }); }}>Mais opções</button>
+          </div>
+        </Sheet>
+      ); })()}
       {prompt.open && curB && (
         <EnrolandoSheet curTitle={curB.title} overrun={jar.overrunMs >= 5 * 60000} onClose={prompt.dismiss}
           onBack={() => { prompt.dismiss(); if (cur?.running) setReg(curB.duration); else if (curB.timed || curB.duration >= 10) start(curB); else ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }} />
