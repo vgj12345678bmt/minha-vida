@@ -144,6 +144,15 @@ function Prefs({ settings }: { settings: Settings }) {
   return (
     <div className="cols">
       <div className="stack">
+        <div className="card stack">
+          <span className="label">Tela Hoje</span>
+          <div className="row" role="group" aria-label="Como ver o dia">
+            {([['arvore', 'Laranjeira'], ['pote', 'Pote']] as const).map(([k, l]) => (
+              <button key={k} className={`chip${(settings.hojeView ?? 'arvore') === k ? ' on' : ''}`} aria-pressed={(settings.hojeView ?? 'arvore') === k}
+                onClick={() => ui.run(() => A.saveSettings({ hojeView: k }), `Hoje como ${l.toLowerCase()}`)}>{l}</button>
+            ))}
+          </div>
+        </div>
         <label className="field"><span>Como o app te chama (opcional)</span><input type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <div className="card stack">
           <span className="label">Desafios do dia</span>
