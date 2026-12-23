@@ -79,9 +79,9 @@ export function SideDrawer({ today }: { today: string }) {
       ['Comida, água e sono', page('alimentacao')],
     ], pages: ['alimentacao', 'saude', 'saude-meds', 'autocuidado', 'treino-run'] },
     { key: 'grp:dinheiro', label: 'Dinheiro', kids: [
-      ['Resumo', page('financas')],
       ['Gastos', page('gastos')],
       ['A receber', page('devendo')],
+      ['Contas e resumo', page('financas')],
     ], pages: ['financas', 'devendo', 'gastos'] },
     { key: 'page:inbox', label: 'Ideias', go: page('inbox'), kids: [] },
     { key: 'page:ajustes', label: 'Ajustes', go: page('ajustes'), kids: [

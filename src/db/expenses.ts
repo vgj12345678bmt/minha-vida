@@ -14,3 +14,11 @@ export async function deleteExpense(id: string): Promise<Undo> {
   await db.expenses.delete(id);
   return async () => { if (before) await db.expenses.put(before); };
 }
+
+/** Vários gastos de uma vez (lista colada). Desfazer apaga todos juntos. */
+export async function addExpenses(list: { amount: number; what: string; date: string }[]): Promise<Undo> {
+  const now = Date.now();
+  const rows = list.map((e, i) => ({ id: newId(), amount: e.amount, what: e.what.trim(), date: e.date, createdAt: now + i }));
+  await db.expenses.bulkPut(rows);
+  return async () => { await db.expenses.bulkDelete(rows.map((r) => r.id)); };
+}

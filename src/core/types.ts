@@ -372,6 +372,15 @@ export interface FinBill {
   dueDay?: number;
   paidMonths: string[];
   active: boolean;
+  /** mensal (padrão), anual ou parcelada */
+  freq?: 'mensal' | 'anual' | 'parcelada';
+  /** anual: valor do ano inteiro */
+  yearTotal?: number;
+  /** anual: mês da cobrança (1–12). Vazio = paga todo mês (ano ÷ 12) */
+  chargeMonth?: number;
+  /** parcelada: número de parcelas e mês da primeira (AAAA-MM); amount = valor da parcela */
+  installments?: number;
+  firstMonth?: string;
 }
 export interface WorkType {
   id: string;

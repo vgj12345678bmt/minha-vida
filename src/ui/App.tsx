@@ -71,7 +71,7 @@ function Shell({ settings }: { settings: Settings }) {
           </button>,
         ])}
       </nav>
-      {o?.type === 'capture' && (o.dump ? <CaptureSheet kind={o.kind} context={o.context} dump /> : <QuickSheet settings={settings} kind={o.kind} context={o.context} />)}
+      {o?.type === 'capture' && (o.dump ? <CaptureSheet kind={o.kind} context={o.context} dump /> : <QuickSheet settings={settings} kind={o.kind} context={o.context} money={o.money} />)}
       {o?.type === 'late' && <LateSheet date={o.date} />}
       {o?.type === 'montar' && <MontarSheet date={o.date} settings={settings} />}
       {o?.type === 'move' && <MoveSheet date={o.date} blockId={o.blockId} settings={settings} />}

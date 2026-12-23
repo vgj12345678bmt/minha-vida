@@ -19,12 +19,12 @@ type Mode = null | 'meal' | 'debt' | 'money';
 
 type SpeechCtor = new () => { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
 
-export function QuickSheet({ settings, kind: kind0, context }: { settings: Settings; kind?: ItemKind; context?: string }) {
+export function QuickSheet({ settings, kind: kind0, context, money }: { settings: Settings; kind?: ItemKind; context?: string; money?: boolean }) {
   const ui = useUI();
   const today = logicalDate(Date.now(), settings.dayStartHour);
   const [text, setText] = usePersistent<string>('draft:capture', '');
   const [kind, setKind] = useState<ItemKind | undefined>(kind0);
-  const [mode, setMode] = useState<Mode>(null);
+  const [mode, setMode] = useState<Mode>(money ? 'money' : null);
   const [listening, setListening] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const meds = useLiveQuery(() => db.meds.toArray(), [], []);
@@ -177,7 +177,7 @@ function MoneyQuick({ today, onDone, start }: { today: string; onDone: () => voi
   );
 }
 
-function SpentQuick({ today, onDone }: { today: string; onDone: () => void }) {
+export function SpentQuick({ today, onDone }: { today: string; onDone: () => void }) {
   const ui = useUI();
   const all = useLiveQuery(() => db.expenses.toArray(), [], []);
   const freq = new Map<string, number>();

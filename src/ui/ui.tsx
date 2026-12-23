@@ -6,7 +6,7 @@ export type Tab = 'hoje' | 'semana' | 'objetivos' | 'mais';
 export const TABS: Tab[] = ['hoje', 'semana', 'objetivos', 'mais'];
 
 export type Overlay =
-  | { type: 'capture'; kind?: ItemKind; context?: string; dump?: boolean }
+  | { type: 'capture'; kind?: ItemKind; context?: string; dump?: boolean; money?: boolean }
   | { type: 'late'; date: string }
   | { type: 'move'; date: string; blockId: string }
   | { type: 'done'; date: string; blockId: string }

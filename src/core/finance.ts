@@ -15,12 +15,29 @@ export interface Snapshot {
 }
 
 export const monthOf = (date: string) => date.slice(0, 7);
+
+const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
+/** Quanto a conta pesa neste mês (0 = não cobra neste mês) e o rótulo curto. */
+export function billDue(b: FinBill, month: string): { amount: number; note?: string } {
+  if (b.freq === 'anual') {
+    const total = b.yearTotal ?? b.amount * 12;
+    if (b.chargeMonth) return Number(month.slice(5, 7)) === b.chargeMonth ? { amount: total, note: 'anual' } : { amount: 0, note: 'anual' };
+    return { amount: Math.round((total / 12) * 100) / 100, note: 'anual, dividida por 12' };
+  }
+  if (b.freq === 'parcelada' && b.installments && b.firstMonth) {
+    const k = monthsBetween(b.firstMonth, month) + 1;
+    if (k < 1 || k > b.installments) return { amount: 0, note: k > b.installments ? 'parcelas terminadas' : `começa em ${b.firstMonth.slice(5)}/${b.firstMonth.slice(0, 4)}` };
+    return { amount: b.amount, note: `parcela ${k} de ${b.installments}` };
+  }
+  return { amount: b.amount };
+}
 export const logValue = (l: WorkLog) => l.unitNet * l.qty;
 
 export function snapshot(accounts: FinAccount[], buckets: FinBucket[], bills: FinBill[], logs: WorkLog[], month: string): Snapshot {
   const total = accounts.reduce((s, a) => s + a.balance, 0);
   const reserved = buckets.reduce((s, b) => s + b.reserved, 0);
-  const committed = bills.filter((b) => b.active && !b.paidMonths.includes(month)).reduce((s, b) => s + b.amount, 0);
+  const committed = bills.filter((b) => b.active && !b.paidMonths.includes(month)).reduce((s, b) => s + billDue(b, month).amount, 0);
   const toReceive = logs.filter((l) => l.status === 'realizado').reduce((s, l) => s + logValue(l), 0);
   const forecast = logs.filter((l) => (l.status === 'previsto' || l.status === 'confirmado') && monthOf(l.date) === month).reduce((s, l) => s + logValue(l), 0);
   const oldestUpdate = accounts.length ? Math.min(...accounts.map((a) => a.updatedAt)) : undefined;
@@ -42,8 +59,8 @@ export interface IncomeGoal {
 
 /** meta = max(0, necessidades do cenário − livre no início do mês); falta = max(0, meta − recebido no mês). */
 export function incomeGoal(scenario: Scenario, bills: FinBill[], buckets: FinBucket[], logs: WorkLog[], month: string, startFree: number): IncomeGoal {
-  const essential = bills.filter((b) => b.active && b.group === 'essencial').reduce((s, b) => s + b.amount, 0);
-  const comfort = bills.filter((b) => b.active && b.group === 'conforto').reduce((s, b) => s + b.amount, 0);
+  const essential = bills.filter((b) => b.active && b.group === 'essencial').reduce((s, b) => s + billDue(b, month).amount, 0);
+  const comfort = bills.filter((b) => b.active && b.group === 'conforto').reduce((s, b) => s + billDue(b, month).amount, 0);
   const contributions = buckets.reduce((s, b) => s + (b.monthly ?? 0), 0);
   const needs = essential + (scenario !== 'essencial' ? comfort : 0) + (scenario === 'objetivos' ? contributions : 0);
   const goal = Math.max(0, needs - Math.max(0, startFree));

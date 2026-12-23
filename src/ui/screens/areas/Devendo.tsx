@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { brl } from '../../../core/finance';
 import { addDebt, deleteDebt, setPaid } from '../../../db/debts';
-import { deleteExpense } from '../../../db/expenses';
+import { addExpenses, deleteExpense } from '../../../db/expenses';
+import { parsePastedExpenses } from '../../../core/pasteExpenses';
+import { SpentQuick } from '../../components/QuickSheet';
 import { db } from '../../../db/db';
 import { IconCheck } from '../../icons';
 import { PageHead } from '../../components/PageHead';
@@ -101,6 +103,11 @@ export function GastosPage({ today }: { today: string }) {
         <button className="link" onClick={() => shift(-1)}>‹ Mês anterior</button>
         {month !== today.slice(0, 7) && <button className="link" onClick={() => shift(1)}>Próximo ›</button>}
       </div>
+      <div className="card" style={{ marginBottom: 12 }}>
+        <span className="label">Anotar um gasto</span>
+        <div style={{ marginTop: 8 }}><SpentQuick today={today} onDone={() => {}} /></div>
+      </div>
+      <PasteExpenses />
       <div className="card">
         <div className="idx">
           {list.map((e) => (
@@ -114,6 +121,49 @@ export function GastosPage({ today }: { today: string }) {
           ))}
         </div>
         {!list.length && <p className="empty">Nenhum gasto anotado neste mês. Anote pelo botão + › Dinheiro › Gastei.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Colar a lista pronta (feita a partir do print da fatura) e registrar tudo de uma vez. */
+function PasteExpenses() {
+  const ui = useUI();
+  const all = useLiveQuery(() => db.expenses.toArray(), [], []);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [off, setOff] = useState<Set<number>>(new Set());
+  const { items, errors } = parsePastedExpenses(text, all, new Date().getFullYear());
+  const chosen = items.filter((i) => !(i.dup ? !off.has(i.line) : off.has(i.line)));
+  // dup começa desmarcado; tocar inverte
+  const isOn = (i: (typeof items)[number]) => (i.dup ? off.has(i.line) : !off.has(i.line));
+  const toggle = (line: number) => { const n = new Set(off); if (n.has(line)) n.delete(line); else n.add(line); setOff(n); };
+  if (!open) return <div className="linkrow" style={{ margin: '0 0 12px' }}><button className="link" onClick={() => setOpen(true)}>Colar lista de gastos (do print)</button></div>;
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <span className="label">Colar lista de gastos</span>
+      <p className="meta" style={{ margin: '4px 0 8px' }}>Mande o print da fatura no chat e cole aqui o texto que eu devolver. Você confere antes de salvar.</p>
+      <textarea rows={5} value={text} onChange={(e) => { setText(e.target.value); setOff(new Set()); }} placeholder="FAROL-GASTOS&#10;12/12/2026; Almoço; 32,90" />
+      {items.length > 0 && (
+        <div className="idx" style={{ marginTop: 8 }}>
+          {items.map((i) => (
+            <div key={i.line} className={`idxrow${isOn(i) ? '' : ' done'}`}>
+              <span className="t">{i.date.split('-').reverse().slice(0, 2).join('/')}</span>
+              <span className="name">{i.what}{i.dup ? ' · já registrado' : ''}</span>
+              <span className="lead" />
+              <span className="end">{brl(i.amount)}</span>
+              <button className={`check${isOn(i) ? ' on' : ''}`} aria-label={isOn(i) ? `Não registrar ${i.what}` : `Registrar ${i.what}`} onClick={() => toggle(i.line)}>{isOn(i) ? <IconCheck /> : null}</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {errors.length > 0 && <p className="err">Não entendi {errors.length === 1 ? 'a linha' : 'as linhas'} {errors.join(', ')}. Elas ficam de fora.</p>}
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="btn ghost" onClick={() => { setOpen(false); setText(''); }}>Cancelar</button>
+        <button className="btn primary grow" disabled={!chosen.length} onClick={() => ui.run(async () => {
+          const u = await addExpenses(chosen.map((i) => ({ amount: i.amount, what: i.what, date: i.date })));
+          setText(''); setOpen(false); return u;
+        }, `${chosen.length} ${chosen.length === 1 ? 'gasto registrado' : 'gastos registrados'}`)}>Registrar {chosen.length} {chosen.length === 1 ? 'gasto' : 'gastos'}</button>
       </div>
     </div>
   );

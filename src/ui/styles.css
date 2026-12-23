@@ -979,3 +979,7 @@ input, select, textarea { background: #fff; border: 1.5px solid var(--edge); bor
 .regtime .rtbtns button { min-height: 44px; border-radius: 12px; border: 1px solid var(--edge, #e3e0d8); background: #fff; font-weight: 600; font-size: 16px; color: var(--ink); }
 .studynow { margin: 0 0 10px; text-align: left; }
 .timespick .chips { display: flex; flex-wrap: wrap; gap: 8px; } .timespick .chip small { opacity: .7; margin-left: 2px; }
+.moneyshort { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.moneyshort .card { text-align: left; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.moneyshort b { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .moneyshort { grid-template-columns: 1fr; } }

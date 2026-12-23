@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, longDate, h12 } from '../../../core/dates';
-import { brl, bucketProgress, equivalents, incomeGoal, logValue, monthOf, purchaseImpact, SCENARIO_LABEL, snapshot, type Scenario } from '../../../core/finance';
+import { billDue, brl, bucketProgress, equivalents, incomeGoal, logValue, monthOf, purchaseImpact, SCENARIO_LABEL, snapshot, type Scenario } from '../../../core/finance';
 import type { FinAccount, FinBill, FinBucket, Wish, WorkLog, WorkStatus, WorkType } from '../../../core/types';
 import { db } from '../../../db/db';
 import * as M from '../../../db/modules';
@@ -50,6 +50,7 @@ export function FinancasPage({ today }: { today: string }) {
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ resumo: 'Resumo', renda: 'Renda', metas: 'Metas', compras: 'Compras' }[t]}</button>
         ))}
       </div>
+      <MoneyShortcuts today={today} />
       {tab === 'resumo' && <Resumo today={today} fin={fin} />}
       {tab === 'renda' && <Renda today={today} fin={fin} />}
       {tab === 'metas' && <Metas today={today} fin={fin} />}
@@ -80,11 +81,11 @@ function Resumo({ today, fin }: { today: string; fin: Fin }) {
           <div style={{ marginTop: 12 }}>
             <div className="kv"><span>Nas contas</span><b>{brl(snap.total)}</b></div>
             <div className="kv"><span>Separado em reservas e metas</span><b>− {brl(snap.reserved)}</b></div>
-            <div className="kv"><span>Contas do mês ainda a pagar</span><b>− {brl(snap.committed)}</b></div>
+            <div className="kv"><span>Contas deste mês ainda a pagar</span><b>− {brl(snap.committed)}</b></div>
           </div>
         </div>
         <div className="card" style={{ marginTop: 12 }}>
-          <div className="kv"><span>A receber (trabalho já feito)</span><b>{brl(snap.toReceive)}</b></div>
+          <div className="kv"><span>A receber do trabalho já feito</span><b>{brl(snap.toReceive)}</b></div>
           <div className="kv"><span>Previsto/confirmado neste mês</span><b>{brl(snap.forecast)}</b></div>
           <p className="meta" style={{ marginTop: 6 }}>Esses valores não entram no “livre” até serem recebidos.</p>
         </div>
@@ -102,7 +103,7 @@ function Resumo({ today, fin }: { today: string; fin: Fin }) {
           ))}
           {!accounts.length && <div className="empty">Ex.: conta corrente, poupança, carteira. Só o saldo, sem extrato.</div>}
         </div>
-        <div className="section"><span className="label">Contas do mês</span><button className="link" onClick={() => setBill({ name: '', amount: 0, group: 'essencial' })}>+ Adicionar despesa fixa</button></div>
+        <div className="section"><span className="label">Contas</span><button className="link" onClick={() => setBill({ name: '', amount: 0, group: 'essencial' })}>+ Nova conta</button></div>
         <div className="list">
           {bills.filter((b) => b.active).map((b) => {
             const paid = b.paidMonths.includes(month);
@@ -111,13 +112,13 @@ function Resumo({ today, fin }: { today: string; fin: Fin }) {
                 <button className={`check${paid ? ' on' : ''}`} aria-label={paid ? 'Marcar como não paga' : 'Marcar como paga'} onClick={() => ui.run(() => M.toggleBillPaid(b.id, month), paid ? 'Desmarcada' : 'Paga')} />
                 <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => setBill(b)}>
                   <div className="ttl">{b.name}</div>
-                  <div className="meta">{b.group === 'essencial' ? 'Essencial' : 'Conforto'}{b.dueDay ? ` · dia ${b.dueDay}` : ''}</div>
+                  <div className="meta">{b.group === 'essencial' ? 'Essencial' : 'Conforto'}{billDue(b, month).note ? ` · ${billDue(b, month).note}` : ''}{b.dueDay ? ` · dia ${b.dueDay}` : ''}</div>
                 </button>
-                <b className="num">{brl(b.amount)}</b>
+                <b className="num">{billDue(b, month).amount ? brl(billDue(b, month).amount) : '—'}</b>
               </div>
             );
           })}
-          {!bills.length && <div className="empty">Aluguel, contas fixas, assinaturas. “Conforto” = autocuidado, lazer e extras.</div>}
+          {!bills.length && <div className="empty">Aluguel, plano de saúde, assinaturas, compras parceladas. “Conforto” = autocuidado, lazer e extras.</div>}
         </div>
       </div>
       {acc && <AccountSheet a={acc} onClose={() => setAcc(null)} />}
@@ -150,22 +151,64 @@ function AccountSheet({ a, onClose }: { a: Partial<FinAccount>; onClose: () => v
 
 function BillSheet({ b, onClose }: { b: Partial<FinBill>; onClose: () => void }) {
   const ui = useUI();
-  const [f, setF] = useState({ name: b.name ?? '', amount: b.id ? String(b.amount) : '', group: b.group ?? 'essencial', dueDay: b.dueDay ? String(b.dueDay) : '' });
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const [f, setF] = useState({
+    name: b.name ?? '',
+    freq: b.freq ?? 'mensal',
+    amount: b.id ? String(b.freq === 'anual' ? b.yearTotal ?? (b.amount ?? 0) * 12 : b.amount) : '',
+    yearBy: b.chargeMonth ? 'uma' : 'todo',
+    chargeMonth: b.chargeMonth ? String(b.chargeMonth) : String(new Date().getMonth() + 1),
+    installments: b.installments ? String(b.installments) : '',
+    firstMonth: b.firstMonth ?? thisMonth,
+    group: b.group ?? 'essencial',
+    dueDay: b.dueDay ? String(b.dueDay) : '',
+  });
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const nInst = Number(f.installments);
+  const dayBad = !!f.dueDay && (Number(f.dueDay) < 1 || Number(f.dueDay) > 31);
+  const instBad = f.freq === 'parcelada' && (!nInst || nInst < 2 || nInst > 120);
+  const err = moneyErr(f.amount) ?? (dayBad ? 'O dia precisa ser de 1 a 31.' : undefined);
+  const value = f.amount.trim() && !moneyErr(f.amount) ? parseMoney(f.amount) : 0;
+  const preview = f.freq === 'anual' && value ? (f.yearBy === 'todo' ? `${brl(value / 12)} por mês` : `${brl(value)} em ${MONTHS[Number(f.chargeMonth) - 1]}`) : f.freq === 'parcelada' && value && nInst ? `${nInst}× de ${brl(value)} = ${brl(value * nInst)}` : '';
   return (
-    <Sheet onClose={onClose} title={b.id ? 'Conta do mês' : 'Nova conta do mês'}>
+    <Sheet onClose={onClose} title={b.id ? 'Conta' : 'Nova conta'}>
       <div className="stack">
-        <input type="text" placeholder="Nome (ex.: Aluguel)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <div className="grid2">
-          <label className="field"><span>Valor por mês</span><input type="text" inputMode="decimal" className={moneyErr(f.amount) ? 'invalid' : ''} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
-          <label className="field"><span>Dia (opcional)</span><NumInput min={1} max={31} value={f.dueDay} onChange={(e) => setF({ ...f, dueDay: e.target.value })} /></label>
-        </div>
+        <input type="text" placeholder="Nome (ex.: Aluguel, plano de saúde)" value={f.name} onChange={(e) => set({ name: e.target.value })} />
         <div className="seg">
-          <button className={f.group === 'essencial' ? 'on' : ''} onClick={() => setF({ ...f, group: 'essencial' })}>Essencial</button>
-          <button className={f.group === 'conforto' ? 'on' : ''} onClick={() => setF({ ...f, group: 'conforto' })}>Conforto</button>
+          {(['mensal', 'anual', 'parcelada'] as const).map((k) => <button key={k} className={f.freq === k ? 'on' : ''} onClick={() => set({ freq: k })}>{k === 'mensal' ? 'Todo mês' : k === 'anual' ? 'Por ano' : 'Parcelada'}</button>)}
         </div>
-        {(moneyErr(f.amount) || (f.dueDay && (Number(f.dueDay) < 1 || Number(f.dueDay) > 31))) && <p className="err">{moneyErr(f.amount) ?? 'O dia precisa ser de 1 a 31.'}</p>}
-        <button className="btn primary" disabled={!f.name.trim() || !f.amount.trim() || !!moneyErr(f.amount) || (!!f.dueDay && (Number(f.dueDay) < 1 || Number(f.dueDay) > 31))} onClick={() => ui.run(async () => {
-          const r = await M.put('bills', { ...(b as FinBill), name: f.name.trim(), amount: parseMoney(f.amount), group: f.group, dueDay: f.dueDay ? Number(f.dueDay) : undefined, paidMonths: b.paidMonths ?? [], active: true });
+        <div className="grid2">
+          <label className="field"><span>{f.freq === 'anual' ? 'Valor do ano' : f.freq === 'parcelada' ? 'Valor da parcela' : 'Valor por mês'}</span><NumInput inputMode="decimal" className={moneyErr(f.amount) ? 'invalid' : ''} value={f.amount} onChange={(e) => set({ amount: e.target.value })} /></label>
+          {f.freq === 'parcelada'
+            ? <label className="field"><span>Quantas parcelas</span><NumInput min={2} max={120} className={f.installments && instBad ? 'invalid' : ''} value={f.installments} onChange={(e) => set({ installments: e.target.value })} /></label>
+            : <label className="field"><span>Dia (opcional)</span><NumInput min={1} max={31} value={f.dueDay} onChange={(e) => set({ dueDay: e.target.value })} /></label>}
+        </div>
+        {f.freq === 'anual' && (
+          <div className="seg">
+            <button className={f.yearBy === 'todo' ? 'on' : ''} onClick={() => set({ yearBy: 'todo' })}>Pago todo mês</button>
+            <button className={f.yearBy === 'uma' ? 'on' : ''} onClick={() => set({ yearBy: 'uma' })}>Uma vez no ano</button>
+          </div>
+        )}
+        {f.freq === 'anual' && f.yearBy === 'uma' && (
+          <div className="chips">{MONTHS.map((m, i) => <button key={m} className={`chip${Number(f.chargeMonth) === i + 1 ? ' on' : ''}`} onClick={() => set({ chargeMonth: String(i + 1) })}>{m}</button>)}</div>
+        )}
+        {f.freq === 'parcelada' && (
+          <label className="field"><span>Primeira parcela</span><input type="month" value={f.firstMonth} onChange={(e) => set({ firstMonth: e.target.value || thisMonth })} /></label>
+        )}
+        {preview && <p className="meta" style={{ margin: 0 }}>{preview}</p>}
+        <div className="seg">
+          <button className={f.group === 'essencial' ? 'on' : ''} onClick={() => set({ group: 'essencial' })}>Essencial</button>
+          <button className={f.group === 'conforto' ? 'on' : ''} onClick={() => set({ group: 'conforto' })}>Conforto</button>
+        </div>
+        {err && <p className="err">{err}</p>}
+        <button className="btn primary" disabled={!f.name.trim() || !f.amount.trim() || !!err || instBad} onClick={() => ui.run(async () => {
+          const base = { ...(b as FinBill), name: f.name.trim(), group: f.group, dueDay: f.dueDay ? Number(f.dueDay) : undefined, paidMonths: b.paidMonths ?? [], active: true, freq: f.freq };
+          const r = await M.put('bills', f.freq === 'anual'
+            ? { ...base, yearTotal: value, amount: Math.round((value / 12) * 100) / 100, chargeMonth: f.yearBy === 'uma' ? Number(f.chargeMonth) : undefined, installments: undefined, firstMonth: undefined }
+            : f.freq === 'parcelada'
+              ? { ...base, amount: value, installments: nInst, firstMonth: f.firstMonth, yearTotal: undefined, chargeMonth: undefined }
+              : { ...base, amount: value, yearTotal: undefined, chargeMonth: undefined, installments: undefined, firstMonth: undefined });
           onClose(); return r.undo;
         }, 'Conta salva')}>Salvar</button>
         {b.id && <button className="btn ghost danger" onClick={() => ui.run(async () => { const u = await M.remove('bills', b.id!); onClose(); return u; }, 'Conta apagada')}>Apagar</button>}
@@ -203,7 +246,7 @@ function WeeklyReview({ today, fin, onClose }: { today: string; fin: Fin; onClos
                 const paid = b.paidMonths.includes(fin.month);
                 return (
                   <button key={b.id} className={`li${paid ? ' done' : ''}`} onClick={() => ui.run(() => M.toggleBillPaid(b.id, fin.month))}>
-                    <span className={`check${paid ? ' on' : ''}`} /><span className="grow ttl">{b.name}</span><b className="num">{brl(b.amount)}</b>
+                    <span className={`check${paid ? ' on' : ''}`} /><span className="grow ttl">{b.name}</span><b className="num">{brl(billDue(b, today.slice(0, 7)).amount)}</b>
                   </button>
                 );
               })}
@@ -588,5 +631,28 @@ function WishSheet({ w, today, fin, onClose }: { w: Partial<Wish>; today: string
         {w.id && <button className="btn ghost danger" onClick={() => ui.run(async () => { const u = await M.remove('wishes', w.id!); onClose(); return u; }, 'Apagado')}>Apagar</button>}
       </div>
     </Sheet>
+  );
+}
+
+/** Atalhos do dia a dia no topo do Dinheiro: gasto rápido, gastos do mês e quem te deve. */
+function MoneyShortcuts({ today }: { today: string }) {
+  const ui = useUI();
+  const debts = useLiveQuery(() => db.debts.toArray(), [], []);
+  const spent = useLiveQuery(() => db.expenses.where('date').startsWith(today.slice(0, 7)).toArray(), [today], []);
+  const owed = debts.filter((d) => !d.paid);
+  const owedSum = owed.reduce((n, d) => n + (d.amount ?? 0), 0);
+  const people = new Set(owed.map((d) => d.person)).size;
+  return (
+    <div className="moneyshort">
+      <button className="card tap" onClick={() => ui.open({ type: 'capture', money: true })}>
+        <span className="label">Anotar</span><b>Um gasto ou quem te deve</b>
+      </button>
+      <button className="card tap" onClick={() => ui.goPage('gastos')}>
+        <span className="label">Gastos do mês</span><b>{brl(spent.reduce((n, e) => n + e.amount, 0))}</b>
+      </button>
+      <button className="card tap" onClick={() => ui.goPage('devendo')}>
+        <span className="label">A receber de pessoas</span><b>{owed.length ? `${owedSum ? brl(owedSum) : owed.length + ' em aberto'}${people ? ` · ${people} ${people === 1 ? 'pessoa' : 'pessoas'}` : ''}` : 'Nada agora'}</b>
+      </button>
+    </div>
   );
 }
