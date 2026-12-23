@@ -113,3 +113,11 @@ Outras decisões de construção:
 
 - **v12.1:** horários de remédio só por toque (TimesPicker: momentos do dia + roda do iPhone).
 - **v13 (23/12):** Dinheiro: atalhos no topo (anotar, gastos do mês, a receber de pessoas); "Contas" com Todo mês / Por ano (pago todo mês = ano÷12, ou uma vez num mês) / Parcelada (parcela k de n); gasto rápido na página Gastos; "Colar lista de gastos" (formato `DD/MM/AAAA; descrição; valor`, 1ª linha opcional `FAROL-GASTOS`), confere antes, marca o que já foi registrado, desfazer apaga todos. Menu Dinheiro: Gastos, A receber, Contas e resumo.
+
+## v14 — iPhone e Mac sincronizados + avisos com o app fechado (23/12)
+- Servidor em `worker/` (Cloudflare Workers, plano gratuito, conta dela): um Durable Object por senha guarda só um bloco cifrado (AES-GCM + gzip feito no aparelho; chave e token derivados da senha por PBKDF2 600k) e manda os avisos (Web Push, chaves VAPID criadas e guardadas lá dentro, nada de segredo no repositório).
+- Publicado pelo workflow (job `worker`) quando existe o segredo `CLOUDFLARE_API_TOKEN`. Endereço: https://farol-sync.farol-k7q2.workers.dev (`VITE_SYNC_URL`).
+- App: Ajustes › "iPhone, Mac e avisos". "Começar neste aparelho" (iPhone, envia) e "Conectar este aparelho" (Mac, guarda cópia do que havia e baixa tudo). Depois, junção registro a registro em 3 vias (`src/core/syncMerge.ts`): nada que um lado mudou se perde; apagar nunca vence uma mudança; os dois mudaram, fica o do aparelho.
+- Sincroniza ao abrir, ao voltar ao app, ao sair, 8 s depois de cada mudança e a cada 3 min aberto. Estado do aparelho na tabela `kv` (schema Dexie 6), fora do backup.
+- Avisos (`src/core/pushPlan.ts`): 10 min antes de cada coisa, 45 min antes de dormir, hora de terminar a atividade, 15 min depois do previsto, 15 min sem começar nada. A lista inteira é trocada a cada mudança. Botão de aviso de teste.
+- Testes: unitários (merge, cifra, avisos), e2e/sync.mjs (dois aparelhos contra `wrangler dev`), smoke, estudos, layout.

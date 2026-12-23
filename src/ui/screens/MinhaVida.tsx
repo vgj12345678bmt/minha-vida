@@ -396,7 +396,7 @@ export function Dados({ settings, today }: { settings: Settings; today: string }
   return (
     <div className="stack">
       <div className="soft">
-        Seus dados ficam guardados neste aparelho, funcionam sem internet e não são enviados a nenhum servidor. O backup é um arquivo que você salva no iCloud Drive ou em Arquivos.
+        Seus dados ficam guardados neste aparelho e funcionam sem internet. Só saem dele, trancados, se você ligar "iPhone, Mac e avisos". O backup é um arquivo que você salva no iCloud Drive ou em Arquivos.
       </div>
       <div className="card">
         <b>Último backup</b>
