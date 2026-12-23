@@ -11,6 +11,7 @@ import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
+import { NumInput } from '../../components/NumInput';
 
 const parseMoney = (v: string) => {
   const n = Number(v.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
@@ -156,7 +157,7 @@ function BillSheet({ b, onClose }: { b: Partial<FinBill>; onClose: () => void })
         <input type="text" placeholder="Nome (ex.: Aluguel)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <div className="grid2">
           <label className="field"><span>Valor por mês</span><input type="text" inputMode="decimal" className={moneyErr(f.amount) ? 'invalid' : ''} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
-          <label className="field"><span>Dia (opcional)</span><input type="number" min={1} max={31} value={f.dueDay} onChange={(e) => setF({ ...f, dueDay: e.target.value })} /></label>
+          <label className="field"><span>Dia (opcional)</span><NumInput min={1} max={31} value={f.dueDay} onChange={(e) => setF({ ...f, dueDay: e.target.value })} /></label>
         </div>
         <div className="seg">
           <button className={f.group === 'essencial' ? 'on' : ''} onClick={() => setF({ ...f, group: 'essencial' })}>Essencial</button>
@@ -400,7 +401,7 @@ function TypeSheet({ t, all, onClose }: { t: Partial<WorkType>; all: WorkType[];
         <div className="grid2">
           <label className="field"><span>Valor líquido habitual</span><input type="text" inputMode="decimal" className={moneyErr(net) ? 'invalid' : ''} value={net} onChange={(e) => setNet(e.target.value)} /></label>
           <label className="field"><span>Valor bruto (opcional)</span><input type="text" inputMode="decimal" value={cur.gross ?? ''} onChange={(e) => setCur({ ...cur, gross: e.target.value ? parseMoney(e.target.value) : undefined })} /></label>
-          <label className="field"><span>Duração (horas)</span><input type="number" inputMode="decimal" value={cur.hours ?? ''} onChange={(e) => setCur({ ...cur, hours: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span>Duração (horas)</span><NumInput inputMode="decimal" value={cur.hours ?? ''} onChange={(e) => setCur({ ...cur, hours: e.target.value ? Number(e.target.value) : undefined })} /></label>
           <label className="field"><span>Local (opcional)</span><input type="text" value={cur.place ?? ''} onChange={(e) => setCur({ ...cur, place: e.target.value })} /></label>
         </div>
         {moneyErr(net) && <p className="err">{moneyErr(net)}</p>}

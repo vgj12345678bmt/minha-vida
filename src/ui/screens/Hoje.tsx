@@ -1,5 +1,5 @@
 import { lowerFirst } from '../../core/text';
-import { StudyCard } from '../components/Study';
+import { RestartStudyCard, StudyCard } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
@@ -53,7 +53,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const reviewDue = nm >= dayMin(settings.reviewTime, settings.dayStartHour) && !tomorrowPlan?.reviewed;
   const hour = new Date(now).getHours();
   const touched = plan.blocks.some((b) => b.status !== 'planned' && b.status !== 'skipped');
-  const needsWake = !wake && !touched && hour >= settings.dayStartHour && hour < 15 && f.kind !== 'night';
+  const needsWake = !wake && !touched && hour >= Math.max(4, settings.dayStartHour) && hour < 15 && f.kind !== 'night';
 
   const start = (b: PlanBlock) =>
     ui.run(async () => {
@@ -140,6 +140,10 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
         </div>
       )}
       <button className="rowlink" onClick={() => setShowDay(true)}>Ver o dia inteiro</button>
+      <div className="montarrow">
+        <button className="btn soft grow" onClick={() => ui.open({ type: 'montar', date })}>Montar hoje</button>
+        <button className="btn soft grow" onClick={() => ui.open({ type: 'montar', date: addDays(date, 1) })}>Montar amanhã</button>
+      </div>
     </>
   );
 
@@ -147,13 +151,14 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
     <>
       {!needsWake && f.missed.length > 0 && <RetomarCard date={date} missed={f.missed} />}
 
+      <RestartStudyCard />
       {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
 
       {reviewDue && (
-        <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.open({ type: 'revisao', date: tomorrow })}>
+        <button className="card tap" style={{ marginBottom: 12 }} onClick={() => ui.open({ type: 'montar', date: tomorrow })}>
           <span className="label">Amanhã</span>
-          <div className="ttl" style={{ marginTop: 4 }}>Seu amanhã já está pronto. Confira em 1 minuto.</div>
-          <div className="meta" style={{ marginTop: 2 }}>Se não conferir, ele segue o modelo padrão.</div>
+          <div className="ttl" style={{ marginTop: 4 }}>Monte o seu amanhã.</div>
+          <div className="meta" style={{ marginTop: 2 }}>Acordar, banho, dormir e as aulas do dia já estão lá. Escolha o resto.</div>
         </button>
       )}
 

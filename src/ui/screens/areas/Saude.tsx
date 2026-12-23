@@ -14,6 +14,7 @@ import { usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
 import { checkNum } from '../../../core/validate';
 import { Agua } from '../MinhaVida';
+import { NumInput } from '../../components/NumInput';
 
 // ================= Saúde e treino =================
 export function SaudePage({ settings, today }: { settings: Settings; today: string }) {
@@ -102,10 +103,10 @@ function FichaSheet({ f, onClose }: { f: Partial<Ficha>; onClose: () => void }) 
           <span className="label">Exercício</span>
           <input type="text" placeholder="Nome (ex.: Leg press)" value={ex.name ?? ''} onChange={(e) => setEx({ ...ex, name: e.target.value })} />
           <div className="grid2">
-            <label className="field"><span>Séries</span><input type="number" value={ex.sets ?? ''} onChange={(e) => setEx({ ...ex, sets: Number(e.target.value) })} /></label>
+            <label className="field"><span>Séries</span><NumInput value={ex.sets ?? ''} onChange={(e) => setEx({ ...ex, sets: Number(e.target.value) })} /></label>
             <label className="field"><span>Repetições</span><input type="text" value={ex.reps ?? ''} onChange={(e) => setEx({ ...ex, reps: e.target.value })} /></label>
-            <label className="field"><span>Carga (kg)</span><input type="number" inputMode="decimal" value={ex.load ?? ''} onChange={(e) => setEx({ ...ex, load: e.target.value ? Number(e.target.value) : undefined })} /></label>
-            <label className="field"><span>Descanso (s)</span><input type="number" value={ex.rest ?? ''} onChange={(e) => setEx({ ...ex, rest: e.target.value ? Number(e.target.value) : undefined })} /></label>
+            <label className="field"><span>Carga (kg)</span><NumInput inputMode="decimal" value={ex.load ?? ''} onChange={(e) => setEx({ ...ex, load: e.target.value ? Number(e.target.value) : undefined })} /></label>
+            <label className="field"><span>Descanso (s)</span><NumInput value={ex.rest ?? ''} onChange={(e) => setEx({ ...ex, rest: e.target.value ? Number(e.target.value) : undefined })} /></label>
           </div>
           <input type="text" placeholder="Alternativa se o aparelho estiver ocupado" value={ex.alt ?? ''} onChange={(e) => setEx({ ...ex, alt: e.target.value })} />
           <button className="btn" disabled={!ex.name?.trim()} onClick={() => { setD({ ...d, exercises: [...exercises, { id: newId(), name: ex.name!.trim(), sets: ex.sets ?? 3, reps: ex.reps ?? '10', load: ex.load, rest: ex.rest, alt: ex.alt || undefined }] }); setEx({ sets: 3, reps: '10-12' }); }}>+ Adicionar</button>

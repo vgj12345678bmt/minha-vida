@@ -66,6 +66,8 @@ export interface PlanBlock extends TemplateBlock {
   apptId?: string; // compromisso (consulta, plantão) que gerou o bloco
   objectiveId?: string; // ação de um objetivo que gerou o bloco
   actionId?: string;
+  /** aula, tema ou tarefa do plano de estudos que esta atividade representa */
+  studyId?: string;
 }
 
 export interface Priority {
@@ -206,6 +208,10 @@ export interface WaterContainer {
 }
 
 export interface Settings {
+  /** v10: o dia vira à meia-noite (pedido dela); marca para não repetir a mudança */
+  midnightDay?: boolean;
+  /** 'zero' (padrão): cada dia novo vem só com acordar, banho, dormir e os estudos do dia; 'modelo': usa os modelos de dia */
+  dayMode?: 'zero' | 'modelo';
   id: 'main';
   onboarded: boolean;
   wakeTime: string;

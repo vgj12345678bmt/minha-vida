@@ -13,6 +13,7 @@ import { Sheet } from '../../components/Sheet';
 import { useNow, usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
 import { checkNum, firstError, parseTimes } from '../../../core/validate';
+import { NumInput } from '../../components/NumInput';
 
 // ================= Autocuidado =================
 export function AutocuidadoPage({ today }: { settings?: Settings; today: string }) {
@@ -183,10 +184,10 @@ function CycleEdit({ c, onClose }: { c: Partial<CareCycle>; onClose: () => void 
       <div className="stack">
         <input type="text" placeholder="Nome (ex.: Sobrancelha)" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <div className="grid2">
-          <label className="field"><span>A cada quantos dias</span><input type="number" value={f.everyDays ?? ''} onChange={(e) => setF({ ...f, everyDays: Number(e.target.value) })} /></label>
+          <label className="field"><span>A cada quantos dias</span><NumInput value={f.everyDays ?? ''} onChange={(e) => setF({ ...f, everyDays: Number(e.target.value) })} /></label>
           <label className="field"><span>Última vez (opcional)</span><input type="date" value={f.lastDone ?? ''} onChange={(e) => setF({ ...f, lastDone: e.target.value || undefined })} /></label>
-          <label className="field"><span>Duração (min)</span><input type="number" value={f.durationMin ?? ''} onChange={(e) => setF({ ...f, durationMin: e.target.value ? Number(e.target.value) : undefined })} /></label>
-          <label className="field"><span>Tempo para se arrumar e ir (min)</span><input type="number" value={f.prepMin ?? ''} onChange={(e) => setF({ ...f, prepMin: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span>Duração (min)</span><NumInput value={f.durationMin ?? ''} onChange={(e) => setF({ ...f, durationMin: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span>Tempo para se arrumar e ir (min)</span><NumInput value={f.prepMin ?? ''} onChange={(e) => setF({ ...f, prepMin: e.target.value ? Number(e.target.value) : undefined })} /></label>
         </div>
         <input type="text" placeholder="Contato (WhatsApp, telefone, Instagram)" value={f.contact ?? ''} onChange={(e) => setF({ ...f, contact: e.target.value })} />
         <textarea placeholder="Mensagem pronta para pedir horário" value={f.message ?? ''} onChange={(e) => setF({ ...f, message: e.target.value })} />
@@ -337,9 +338,9 @@ function MedSheet({ m, onClose }: { m: Partial<Medication>; onClose: () => void 
         <input type="text" placeholder="Apresentação (ex.: 20 mg, comprimido)" value={f.presentation ?? ''} onChange={(e) => setF({ ...f, presentation: e.target.value })} />
         <label className="field"><span>Horários prescritos</span><input type="text" inputMode="numeric" className={times && pt.error ? 'invalid' : ''} placeholder="08:00, 20:00" value={times} onChange={(e) => setTimes(e.target.value)} /></label>
         <div className="grid2">
-          <label className="field"><span>Unidades em casa</span><input type="number" min={0} className={errStock ? 'invalid' : ''} value={f.stock ?? ''} onChange={(e) => setF({ ...f, stock: num(e.target.value) })} /></label>
-          <label className="field"><span>Unidades por tomada</span><input type="number" min={0} className={errDose ? 'invalid' : ''} value={f.perDose ?? ''} placeholder="1" onChange={(e) => setF({ ...f, perDose: num(e.target.value) })} /></label>
-          <label className="field"><span>Avisar com quantos dias</span><input type="number" value={f.leadDays ?? ''} placeholder="7" onChange={(e) => setF({ ...f, leadDays: num(e.target.value) })} /></label>
+          <label className="field"><span>Unidades em casa</span><NumInput min={0} className={errStock ? 'invalid' : ''} value={f.stock ?? ''} onChange={(e) => setF({ ...f, stock: num(e.target.value) })} /></label>
+          <label className="field"><span>Unidades por tomada</span><NumInput min={0} className={errDose ? 'invalid' : ''} value={f.perDose ?? ''} placeholder="1" onChange={(e) => setF({ ...f, perDose: num(e.target.value) })} /></label>
+          <label className="field"><span>Avisar com quantos dias</span><NumInput value={f.leadDays ?? ''} placeholder="7" onChange={(e) => setF({ ...f, leadDays: num(e.target.value) })} /></label>
           <label className="field"><span>Receita válida até</span><input type="date" value={f.rxValidUntil ?? ''} onChange={(e) => setF({ ...f, rxValidUntil: e.target.value || undefined })} /></label>
         </div>
         <label className="row meta"><input type="checkbox" checked={!!f.rxRequired} onChange={(e) => setF({ ...f, rxRequired: e.target.checked })} /> Precisa de receita</label>
@@ -437,10 +438,10 @@ function ProductSheet({ p, onClose }: { p: Partial<Product>; onClose: () => void
         </div>
         {f.mode === 'count' && (
           <div className="grid2">
-            <label className="field"><span>Quantidade</span><input type="number" value={f.qty ?? ''} onChange={(e) => setF({ ...f, qty: num(e.target.value) })} /></label>
+            <label className="field"><span>Quantidade</span><NumInput value={f.qty ?? ''} onChange={(e) => setF({ ...f, qty: num(e.target.value) })} /></label>
             <label className="field"><span>Unidade</span><input type="text" placeholder="pares, caixas" value={f.unit ?? ''} onChange={(e) => setF({ ...f, unit: e.target.value })} /></label>
             <label className="field"><span>Uso por dia (opcional)</span><input type="text" inputMode="decimal" placeholder="ex.: 0,07 (1 a cada 15 dias)" value={f.perDay ?? ''} onChange={(e) => setF({ ...f, perDay: num(e.target.value) })} /></label>
-            <label className="field"><span>Avisar com quantos dias</span><input type="number" value={f.leadDays ?? ''} placeholder="7" onChange={(e) => setF({ ...f, leadDays: num(e.target.value) })} /></label>
+            <label className="field"><span>Avisar com quantos dias</span><NumInput value={f.leadDays ?? ''} placeholder="7" onChange={(e) => setF({ ...f, leadDays: num(e.target.value) })} /></label>
           </div>
         )}
         <label className="row meta"><input type="checkbox" checked={!!f.essential} onChange={(e) => setF({ ...f, essential: e.target.checked })} /> Reposição essencial</label>

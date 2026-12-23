@@ -54,6 +54,8 @@ export function SideDrawer({ today }: { today: string }) {
     { key: 'tab:hoje', label: 'Hoje', go: tab('hoje'), kids: [
       ['Agora', tab('hoje')],
       ['O dia inteiro', go(() => { try { localStorage.setItem('mv:hoje:dia', 'true'); } catch { /* */ } ui.setTab('hoje'); window.dispatchEvent(new Event('mv:open-day')); })],
+      ['Montar hoje', go(() => ui.open({ type: 'montar', date: today }))],
+      ['Montar amanhã', go(() => ui.open({ type: 'montar', date: addDays(today, 1) }))],
       ['Conferir amanhã', go(() => ui.open({ type: 'revisao', date: addDays(today, 1) }))],
     ] },
     { key: 'tab:semana', label: 'Semana', go: tab('semana'), kids: [] },

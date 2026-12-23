@@ -8,6 +8,7 @@ let n = 0;
 beforeEach(async () => {
   setDb(new MinhaVidaDB('v3-' + n++));
   await A.onboard({ wakeTime: '08:00', sleepTime: '23:00', meds: [] });
+  await db.settings.update('main', { dayMode: 'modelo' });
 });
 
 describe('versão 3', () => {

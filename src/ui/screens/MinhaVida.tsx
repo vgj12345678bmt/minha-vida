@@ -18,6 +18,7 @@ import { AjustesPage } from './areas/Ajustes';
 import { useNow, usePersistent } from '../hooks';
 import { shareFile } from '../share';
 import { useUI } from '../ui';
+import { NumInput } from '../components/NumInput';
 
 export function MinhaVida({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
@@ -130,7 +131,7 @@ function ItemEditor({ item, today, onClose }: { item: Item; today: string; onClo
     <div style={{ padding: '0 14px 14px', borderBottom: '1px solid var(--line)' }} className="stack">
       <input type="text" placeholder="Próximo passo (ex.: mandar mensagem para o salão)" value={next} onChange={(e) => setNext(e.target.value)} onBlur={saveDetails} />
       <div className="row">
-        <input type="number" placeholder="Duração (min)" value={dur} onChange={(e) => setDur(e.target.value)} onBlur={saveDetails} />
+        <NumInput placeholder="Duração (min)" value={dur} onChange={(e) => setDur(e.target.value)} onBlur={saveDetails} />
         <input type="date" value={due} onChange={(e) => setDue(e.target.value)} onBlur={saveDetails} />
       </div>
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -270,7 +271,7 @@ export function Agua({ settings, today }: { settings: Settings; today: string })
       <label className="field" style={{ marginTop: 16 }}>
         Meta diária (opcional, escolhida por você ou por um profissional)
         <div className="row">
-          <input type="number" placeholder="ml" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <NumInput placeholder="ml" value={goal} onChange={(e) => setGoal(e.target.value)} />
           <button className="btn" onClick={() => db.settings.put({ ...settings, waterGoalMl: goal ? Number(goal) : undefined }).then(() => ui.toast('Meta salva'))}>Salvar</button>
         </div>
       </label>
@@ -354,7 +355,7 @@ function TemplateEditor({ templateId, settings, onBack }: { templateId: string; 
                 <input type="text" value={b.title} onChange={(e) => patch(b.id, { title: e.target.value })} />
                 <div className="row">
                   <input type="time" value={b.start} onChange={(e) => patch(b.id, { start: e.target.value })} />
-                  <input type="number" step={5} min={0} value={b.duration} onChange={(e) => patch(b.id, { duration: Number(e.target.value) })} />
+                  <NumInput step={5} min={0} value={b.duration} onChange={(e) => patch(b.id, { duration: Number(e.target.value) })} />
                   <span className="sub">min</span>
                 </div>
                 <input type="text" placeholder="Primeiro passo concreto" value={b.firstStep ?? ''} onChange={(e) => patch(b.id, { firstStep: e.target.value || undefined })} />

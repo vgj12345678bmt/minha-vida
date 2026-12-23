@@ -1,8 +1,8 @@
 // Plano de estudos na tela Hoje: uma tarefa por vez, o resto recolhido.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addDays, dayWord, formatMinutes, h12 } from '../../core/dates';
-import { isOpen, itemsOn, leftMin, loadOf, nextTask, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
+import { addDays, dayWord, formatMinutes, h12, logicalDate } from '../../core/dates';
+import { isOpen, itemsOn, leftMin, loadOf, nextTask, planStartPassed, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
 import { db } from '../../db/db';
 import * as S from '../../db/study';
 import { useUI } from '../ui';
@@ -260,6 +260,32 @@ export function Subtasks({ item }: { item: StudyItem }) {
           <span>{x}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** O plano de estudos começou num dia que já passou e nada foi marcado: oferecer recomeçar. */
+export function RestartStudyCard() {
+  const ui = useUI();
+  const settings = useLiveQuery(() => db.settings.get('main'), []);
+  const items = useLiveQuery(() => db.studyItems.toArray(), [], []);
+  const meta = useLiveQuery(() => db.studyMeta.get('main'), []);
+  if (!settings || !meta || !items.length) return null;
+  const today = logicalDate(Date.now(), settings.dayStartHour);
+  const first = planStartPassed(items, today);
+  if (!first) return null;
+  const hr = new Date().getHours();
+  if (first === today && hr >= settings.dayStartHour && hr < 20) return null;
+  const tomorrow = addDays(today, 1);
+  const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+  return (
+    <div className="card restartcard">
+      <h3>Recomeçar o plano de estudos?</h3>
+      <p className="meta">{first < today ? `Ele começava em ${dm(first)} e nada foi marcado ainda.` : 'Nada foi marcado ainda.'} Tudo é redistribuído até o prazo, na ordem dos cursos, sem cortar nada.</p>
+      <div className="row" style={{ gap: 8, marginTop: 10 }}>
+        {first < today && <button className="btn primary grow" onClick={() => ui.run(() => S.restartStudyPlan(today), `Plano recomeça hoje, ${dm(today)}`)}>A partir de hoje ({dm(today)})</button>}
+        <button className={`btn grow${first < today ? '' : ' primary'}`} onClick={() => ui.run(() => S.restartStudyPlan(tomorrow), `Plano recomeça em ${dm(tomorrow)}`)}>A partir de {dm(tomorrow)}</button>
+      </div>
     </div>
   );
 }

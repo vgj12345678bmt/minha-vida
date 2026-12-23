@@ -21,6 +21,7 @@ import { Sheet } from '../components/Sheet';
 import { usePersistent } from '../hooks';
 import { useUI } from '../ui';
 import { setMastheadSub } from '../ui';
+import { NumInput } from '../components/NumInput';
 
 export const AREAS = ['Saúde', 'Autocuidado', 'Estudos', 'Carreira', 'Finanças', 'Desenvolvimento pessoal', 'Lazer', 'Experiências'];
 const AREA_COLOR: Record<string, string> = {
@@ -301,13 +302,13 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
         <>
           <input type="text" placeholder="Por que isso importa para mim?" value={f.motivation ?? ''} onChange={(e) => set('motivation', e.target.value)} />
           <div className="grid2">
-            <label className="field"><span>Quantidade total</span><input type="number" inputMode="decimal" value={f.total ?? ''} onChange={(e) => set('total', num(e.target.value))} /></label>
+            <label className="field"><span>Quantidade total</span><NumInput inputMode="decimal" value={f.total ?? ''} onChange={(e) => set('total', num(e.target.value))} /></label>
             <label className="field"><span>Unidade</span><input type="text" placeholder="aulas" value={f.unit ?? ''} onChange={(e) => set('unit', e.target.value)} /></label>
-            <label className="field"><span>Já feito</span><input type="number" inputMode="decimal" value={f.done ?? ''} onChange={(e) => set('done', num(e.target.value))} /></label>
+            <label className="field"><span>Já feito</span><NumInput inputMode="decimal" value={f.done ?? ''} onChange={(e) => set('done', num(e.target.value))} /></label>
             <label className="field"><span>Prazo</span><input type="date" value={f.deadline ?? ''} onChange={(e) => set('deadline', e.target.value)} /></label>
-            <label className="field"><span>Minutos por unidade</span><input type="number" inputMode="decimal" value={f.minPerUnit ?? ''} onChange={(e) => set('minPerUnit', num(e.target.value))} /></label>
-            <label className="field"><span>Horas por semana reservadas</span><input type="number" inputMode="decimal" value={f.hoursPerWeek ?? ''} onChange={(e) => set('hoursPerWeek', num(e.target.value))} /></label>
-            <label className="field"><span>Dias disponíveis por semana</span><input type="number" min={1} max={7} value={f.daysPerWeek ?? ''} onChange={(e) => set('daysPerWeek', num(e.target.value))} /></label>
+            <label className="field"><span>Minutos por unidade</span><NumInput inputMode="decimal" value={f.minPerUnit ?? ''} onChange={(e) => set('minPerUnit', num(e.target.value))} /></label>
+            <label className="field"><span>Horas por semana reservadas</span><NumInput inputMode="decimal" value={f.hoursPerWeek ?? ''} onChange={(e) => set('hoursPerWeek', num(e.target.value))} /></label>
+            <label className="field"><span>Dias disponíveis por semana</span><NumInput min={1} max={7} value={f.daysPerWeek ?? ''} onChange={(e) => set('daysPerWeek', num(e.target.value))} /></label>
             <label className="field"><span>Prioridade</span>
               <select value={f.priority ?? ''} onChange={(e) => set('priority', e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : undefined)}>
                 <option value="">—</option><option value="1">Alta</option><option value="2">Média</option><option value="3">Baixa</option>
@@ -568,7 +569,7 @@ function ActionSheet({ o, a, today, onClose }: { o: Objective; a: Partial<Object
             </div>
           </>
         ) : (
-          <label className="field"><span>Dia do mês</span><input type="number" min={1} max={28} value={f.monthDay ?? 1} onChange={(e) => set({ monthDay: Math.min(28, Math.max(1, Number(e.target.value) || 1)) })} /></label>
+          <label className="field"><span>Dia do mês</span><NumInput min={1} max={28} value={f.monthDay ?? 1} onChange={(e) => set({ monthDay: Math.min(28, Math.max(1, Number(e.target.value) || 1)) })} /></label>
         )}
         <div className="grid2">
           <label className="field"><span>Horário</span><input type="time" value={f.time ?? ''} onChange={(e) => set({ time: e.target.value })} /></label>

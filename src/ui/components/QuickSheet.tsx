@@ -12,6 +12,7 @@ import { addExpense } from '../../db/expenses';
 import { db } from '../../db/db';
 import { useDayEvents, usePersistent } from '../hooks';
 import { useUI } from '../ui';
+import { NumInput } from './NumInput';
 
 const MEALS = ['Café da manhã', 'Almoço', 'Lanche', 'Jantar'];
 type Mode = null | 'meal' | 'debt' | 'money';
@@ -187,7 +188,7 @@ function SpentQuick({ today, onDone }: { today: string; onDone: () => void }) {
   const val = Number(amount.replace(',', '.'));
   return (
     <>
-      <input type="number" inputMode="decimal" placeholder="Quanto? (R$)" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor gasto" />
+      <NumInput inputMode="decimal" placeholder="Quanto? (R$)" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor gasto" />
       {used.length > 0 && <div className="chips" style={{ margin: '10px 0 0' }}>{used.map((w) => <button key={w} className={`chip${what === w ? ' on' : ''}`} onClick={() => setWhat(w)}>{w}</button>)}</div>}
       <input type="text" style={{ marginTop: 8 }} placeholder="Com o quê? (ex.: mercado, uber)" value={what} onChange={(e) => setWhat(e.target.value)} />
       <button className="btn primary big" style={{ marginTop: 12, width: '100%' }} disabled={!val || Number.isNaN(val) || val <= 0}
@@ -216,7 +217,7 @@ function DebtQuick({ today, onDone }: { today: string; onDone: () => void }) {
       )}
       <input type="text" placeholder="Quem? (ex.: Mãe)" value={person} onChange={(e) => setPerson(e.target.value)} />
       <input type="text" style={{ marginTop: 8 }} placeholder="Motivo (opcional, ex.: livro, mercado)" value={text} onChange={(e) => setText(e.target.value)} />
-      <input type="number" inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <NumInput inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <button className="btn primary big" style={{ marginTop: 12, width: '100%' }} disabled={!person.trim()}
         onClick={() => ui.run(async () => { const u = await addDebt({ person, text: text || 'Dinheiro', amount: val && !Number.isNaN(val) ? val : undefined, date: today }); onDone(); return u; }, `A receber de ${person.trim()}`)}>
         Anotar

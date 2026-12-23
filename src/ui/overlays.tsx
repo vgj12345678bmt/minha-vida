@@ -11,6 +11,7 @@ import { db } from '../db/db';
 import { Sheet } from './components/Sheet';
 import { usePersistent } from './hooks';
 import { useUI } from './ui';
+import { NumInput } from './components/NumInput';
 
 export function CaptureSheet({ kind, context, dump }: { kind?: ItemKind; context?: string; dump?: boolean }) {
   const ui = useUI();
@@ -147,7 +148,7 @@ export function BlockSheet({ date, blockId, settings }: { date: string; blockId:
         <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="grid2">
           <label className="field"><span>Início</span><input type="time" value={start} disabled={b.kind === 'fixed' && b.status !== 'planned'} onChange={(e) => setStart(e.target.value)} /></label>
-          <label className="field"><span>Duração (min)</span><input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></label>
+          <label className="field"><span>Duração (min)</span><NumInput min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></label>
         </div>
         <div className="chips">
           {[-15, 15, 30, 60].map((d) => (

@@ -1,7 +1,7 @@
 import { setPrivateExtras } from './phrases';
 // Ações do plano de estudos. Toda escrita devolve um "Desfazer".
-import { closeDay, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
-import type { Undo } from './actions';
+import { closeDay, restartPlan, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
+import { resyncStudyDays, type Undo } from './actions';
 import { db } from './db';
 
 async function snapshot(ids: string[]): Promise<Undo> {
@@ -66,9 +66,30 @@ async function patch(id: string, p: Partial<StudyItem>): Promise<Undo> {
   return undo;
 }
 
-export const markDone = (id: string) => patch(id, { status: 'feito', doneAt: Date.now(), skippedOn: undefined });
+/** A atividade do dia que representa esta tarefa acompanha (feito / pendente). */
+async function linkBlock(id: string, status: 'done' | 'planned'): Promise<Undo> {
+  const it = await db.studyItems.get(id);
+  if (!it) return async () => {};
+  const plan = await db.plans.get(it.date);
+  const b = plan?.blocks.find((x) => x.studyId === id);
+  if (!plan || !b || b.status === status) return async () => {};
+  const before = structuredClone(plan);
+  b.status = status;
+  await db.plans.put(plan);
+  return async () => { await db.plans.put(before); };
+}
 
-export const markPending = (id: string) => patch(id, { status: 'pendente', doneAt: undefined, minutesLeft: undefined, stoppedAt: undefined });
+export const markDone = async (id: string): Promise<Undo> => {
+  const u = await patch(id, { status: 'feito', doneAt: Date.now(), skippedOn: undefined });
+  const u2 = await linkBlock(id, 'done');
+  return async () => { await u2(); await u(); };
+};
+
+export const markPending = async (id: string): Promise<Undo> => {
+  const u = await patch(id, { status: 'pendente', doneAt: undefined, minutesLeft: undefined, stoppedAt: undefined });
+  const u2 = await linkBlock(id, 'planned');
+  return async () => { await u2(); await u(); };
+};
 
 export const stoppedHere = (id: string, where: string, minutesLeft: number) =>
   patch(id, { status: 'parcial', stoppedAt: where.trim() || undefined, minutesLeft: Math.max(1, Math.round(minutesLeft)), skippedOn: undefined });
@@ -98,7 +119,8 @@ export async function moveTo(id: string, date: string): Promise<Undo> {
   it.date = date;
   if (meta) enforceSequence(all, meta, Date.now());
   await db.studyItems.bulkPut(all);
-  return undo;
+  const u2 = await resyncStudyDays();
+  return async () => { await undo(); await u2(); };
 }
 
 /** Fecha o dia: redistribui o que ficou sem confirmação. */
@@ -109,10 +131,12 @@ export async function closeStudyDay(date: string): Promise<{ result: CloseResult
   const result = closeDay(all, meta, date);
   const changed = result.items.filter((i, k) => i.date !== all[k].date || i.skippedOn !== all[k].skippedOn);
   await db.studyItems.bulkPut(changed);
+  const u2 = await resyncStudyDays();
   return {
     result,
     undo: async () => {
       await db.studyItems.bulkPut(all.filter((i) => changed.some((c) => c.id === i.id)));
+      await u2();
     },
   };
 }
@@ -138,4 +162,15 @@ export async function removeStudyPlan(): Promise<Undo> {
     await db.studyItems.bulkPut(items);
     if (meta) await db.studyMeta.put(meta);
   };
+}
+
+/** Recomeça o plano numa data (redistribui o que não foi feito até o prazo). */
+export async function restartStudyPlan(from: string): Promise<Undo> {
+  const all = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  if (!meta) throw new Error('Importe o plano de estudos primeiro.');
+  const next = restartPlan(all, meta, from);
+  await db.studyItems.bulkPut(next);
+  const u2 = await resyncStudyDays();
+  return async () => { await db.studyItems.bulkPut(all); await u2(); };
 }

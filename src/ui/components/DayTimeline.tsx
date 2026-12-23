@@ -8,7 +8,7 @@ import { useUI } from '../ui';
 
 const PX = 1.3; // pixels por minuto (78 px por hora)
 const SNAP = 5;
-const LONG_PRESS = 320;
+const LONG_PRESS = 450;
 const LEFT = 46;
 
 type Drag = { id: string; mode: 'move' | 'resize'; y0: number; s0: number; d0: number; s: number; d: number };
@@ -190,8 +190,20 @@ export function DayTimeline({ plan, dayStartHour, now, isToday }: { plan: DayPla
                 aria-hidden="true"
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  if (e.pointerType !== 'mouse') return; // no toque, só depois de segurar
                   (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
                   begin(b, 'resize', e.clientY);
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  const t = e.touches[0];
+                  touch0.current = { x: t.clientX, y: t.clientY, id: b.id };
+                  window.clearTimeout(timer.current);
+                  timer.current = window.setTimeout(() => {
+                    if (!touch0.current) return;
+                    begin(b, 'resize', touch0.current.y);
+                    document.addEventListener('touchmove', onTouchMoveDoc, { passive: false });
+                  }, LONG_PRESS);
                 }}
                 onPointerMove={(e) => dragRef.current && update(e.clientY)}
                 onPointerUp={() => dragRef.current && end()}

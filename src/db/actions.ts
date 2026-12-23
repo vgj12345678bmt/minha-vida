@@ -1,12 +1,14 @@
 // Camada de ações: cada ação do app existe uma única vez aqui.
 // Os botões usam estas funções; no futuro, o assistente usará as mesmas.
-import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd } from '../core/dates';
+import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd, toMin } from '../core/dates';
+import { taskTitle } from '../core/study';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
 import type { AppEvent, Appt, DayPlan, EventType, Item, ItemKind, Medication, Objective, PlanBlock, Priority, Settings } from '../core/types';
 import { tsOf } from '../core/dates';
 import { actionOccursOn, objectiveLiveOn } from '../core/objplan';
+import Dexie from 'dexie';
 import { db } from './db';
 
 export type Undo = () => Promise<void>;
@@ -34,7 +36,8 @@ export async function onboard(input: { wakeTime: string; sleepTime: string; meds
     onboarded: true,
     wakeTime: input.wakeTime,
     sleepTime: input.sleepTime,
-    dayStartHour: 4,
+    dayStartHour: 0,
+    midnightDay: true,
     weekdayTemplate: { 0: fds.id, 1: estudos.id, 2: academia.id, 3: estudos.id, 4: academia.id, 5: estudos.id, 6: fds.id },
     defaultTemplateId: estudos.id,
     waterContainers: [],
@@ -57,9 +60,32 @@ export async function onboard(input: { wakeTime: string; sleepTime: string; meds
  */
 const previews = new Map<string, DayPlan>(); // a mesma prévia (mesmos ids) até ser guardada
 
+/** Grava o dia; dentro de uma leitura ao vivo (só leitura), grava logo depois, fora dela. */
+async function putPlanSafe(p: DayPlan) {
+  const tx = Dexie.currentTransaction;
+  if (tx && tx.mode === 'readonly') { const copy = structuredClone(p); setTimeout(() => void db.plans.put(copy), 0); return; }
+  await db.plans.put(p);
+}
+
 export async function ensurePlan(date: string, persist?: boolean): Promise<DayPlan> {
   const existing = await db.plans.get(date);
-  if (existing) return existing;
+  if (existing) {
+    const s0 = await db.settings.get('main');
+    // dia futuro ainda intocado, feito por modelo: vira dia do zero (ela monta)
+    if (s0 && (s0.dayMode ?? 'zero') === 'zero' && existing.templateId !== 'zero' && !existing.adjusted
+      && date >= logicalDate(Date.now(), s0.dayStartHour) && existing.blocks.every((x) => x.status === 'planned')
+      && !(await db.events.where('date').equals(date).count())) {
+      const z = zeroPlan(date, s0);
+      await syncStudyBlocks(z, s0);
+      for (const o of await db.objectives.toArray()) insertObjectiveBlocks(z, o, s0.dayStartHour);
+      for (const a of await db.appts.where('date').equals(date).toArray()) insertApptBlocks(z, a, s0.dayStartHour);
+      if (existing.preview) z.preview = true;
+      if (persist !== false) await putPlanSafe(z);
+      return z;
+    }
+    if (s0 && date >= logicalDate(Date.now(), s0.dayStartHour) && (await syncStudyBlocks(existing, s0)) && persist !== false) await putPlanSafe(existing);
+    return existing;
+  }
   const s = await settingsOrThrow();
   const keep = persist ?? date >= logicalDate(Date.now(), s.dayStartHour);
   const cached = previews.get(date);
@@ -74,7 +100,8 @@ export async function ensurePlan(date: string, persist?: boolean): Promise<DayPl
   const weekday = parseYmd(date).getDay();
   const tid = s.weekdayTemplate[weekday] ?? s.defaultTemplateId;
   const t = (await db.templates.get(tid)) ?? (await db.templates.toArray())[0];
-  const plan = planFromTemplate(date, t, s.dayStartHour);
+  const plan = (s.dayMode ?? 'zero') === 'zero' ? zeroPlan(date, s) : planFromTemplate(date, t, s.dayStartHour);
+  await syncStudyBlocks(plan, s);
   // pendência agendada para este dia entra no bloco "Pendência do dia"
   const scheduled = await db.items.where('scheduledDate').equals(date).filter((i) => i.state === 'scheduled').first();
   if (scheduled) {
@@ -299,6 +326,8 @@ export async function finishBlock(date: string, blockId: string, now = Date.now(
     itemBefore = await db.items.get(b.itemId);
     if (itemBefore) await db.items.update(b.itemId, { state: 'done', updatedAt: Date.now() });
   }
+  const studyBefore = b.studyId ? await db.studyItems.get(b.studyId) : undefined;
+  if (studyBefore && studyBefore.status !== 'feito') await db.studyItems.put({ ...studyBefore, status: 'feito', doneAt: now, skippedOn: undefined });
   // desafio vinculado a esta atividade conclui junto (um registro só)
   const linked = (await db.challenges.where('date').equals(date).toArray()).filter((c) => c.blockId === blockId && c.state !== 'done');
   for (const c of linked) await db.challenges.update(c.id, { state: 'done' });
@@ -306,6 +335,7 @@ export async function finishBlock(date: string, blockId: string, now = Date.now(
     await undoEvents(evIds);
     await u();
     if (itemBefore) await db.items.put(itemBefore);
+    if (studyBefore) await db.studyItems.put(studyBefore);
     for (const c of linked) await db.challenges.put(c);
   };
 }
@@ -765,4 +795,89 @@ export async function upgradeTemplates(): Promise<void> {
   const add = workTemplates(s.wakeTime, s.sleepTime).filter((t) => !have.has(t.name));
   if (add.length) await db.templates.bulkPut(add);
   await db.settings.put({ ...s, templatesV: 4 });
+}
+
+/** Dia do zero: só acordar, banho da manhã e dormir (os horários dela). O resto ela escolhe. */
+export function zeroPlan(date: string, s: Settings): DayPlan {
+  const w = toMin(s.wakeTime);
+  const blocks: PlanBlock[] = [
+    { id: newId(), title: 'Banho da manhã', start: fromMin(w), duration: 25, category: 'autocuidado', kind: 'anchor', firstStep: 'Levantar e ir ao banheiro.', essential: true, timed: true, status: 'planned' },
+    { id: newId(), title: 'Dormir', start: s.sleepTime, duration: 30, category: 'sono', kind: 'anchor', status: 'planned' },
+  ];
+  return { date, templateId: 'zero', templateName: 'Montado por mim', blocks: sortBlocks(blocks, s.dayStartHour), reviewed: false, adjusted: false, essentialMode: false, createdAt: Date.now() };
+}
+
+/**
+ * As aulas, temas e tarefas do plano de estudos de um dia aparecem como atividades,
+ * cada uma com o nome e o tempo próprios. Se o plano de estudos mudar, o dia acompanha.
+ * Devolve true se mudou algo.
+ */
+export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boolean> {
+  if (plan.preview && plan.date < logicalDate(Date.now(), s.dayStartHour)) return false;
+  const items = (await db.studyItems.where('date').equals(plan.date).toArray()).filter((i) => i.skippedOn !== plan.date);
+  const ids = new Set(items.map((i) => i.id));
+  let changed = false;
+  const before = plan.blocks.length;
+  plan.blocks = plan.blocks.filter((b) => !b.studyId || ids.has(b.studyId) || b.status !== 'planned');
+  if (plan.blocks.length !== before) changed = true;
+  const have = new Set(plan.blocks.map((b) => b.studyId).filter(Boolean));
+  const ds = s.dayStartHour;
+  const studyBlocks = plan.blocks.filter((b) => b.studyId);
+  const banho = plan.blocks.find((b) => /banho/i.test(b.title));
+  let t = studyBlocks.length
+    ? Math.max(...studyBlocks.map((b) => dayMin(b.start, ds) + b.duration))
+    : banho ? dayMin(banho.start, ds) + banho.duration + 15 : dayMin(s.wakeTime, ds) + 60;
+  const ordered = [...items].sort((a, b) => a.order - b.order);
+  for (const it of ordered) {
+    const blk = plan.blocks.find((b) => b.studyId === it.id);
+    if (blk) {
+      if (it.status === 'feito' && blk.status === 'planned') { blk.status = 'done'; changed = true; }
+      continue;
+    }
+    if (have.has(it.id)) continue;
+    const dur = it.status === 'parcial' && it.minutesLeft ? it.minutesLeft : it.minutes;
+    plan.blocks.push({ id: newId(), title: taskTitle(it), start: fromMin(t), duration: dur, category: it.kind === 'projeto' ? 'planejamento' : 'estudo', kind: 'flexible', studyId: it.id, status: it.status === 'feito' ? 'done' : 'planned' });
+    t += dur + 5;
+    changed = true;
+  }
+  if (changed) plan.blocks = sortBlocks(plan.blocks, ds);
+  return changed;
+}
+
+/** Troca o dia inteiro pelas atividades escolhidas (montar o dia). Desfazível. */
+export async function setDayBlocks(date: string, blocks: PlanBlock[], wakeTime?: string, sleepTime?: string): Promise<Undo> {
+  const before = await db.plans.get(date);
+  const s = await settingsOrThrow();
+  const plan: DayPlan = before ? { ...before } : zeroPlan(date, s);
+  plan.blocks = sortBlocks(blocks.map((b) => ({ ...b })), s.dayStartHour);
+  for (const b of plan.blocks) {
+    if (wakeTime && /^banho da manhã$/i.test(b.title.trim())) b.start = wakeTime;
+    if (sleepTime && b.category === 'sono') b.start = sleepTime;
+  }
+  plan.blocks = sortBlocks(plan.blocks, s.dayStartHour);
+  plan.adjusted = true;
+  delete plan.preview;
+  await db.plans.put(plan);
+  return async () => { if (before) await db.plans.put(before); else await db.plans.delete(date); };
+}
+
+/** Depois que o plano de estudos muda: os dias de hoje em diante acompanham. Desfazível. */
+export async function resyncStudyDays(): Promise<Undo> {
+  const s = await db.settings.get('main');
+  if (!s) return async () => {};
+  const today = logicalDate(Date.now(), s.dayStartHour);
+  const plans = await db.plans.where('date').aboveOrEqual(today).toArray();
+  const before: DayPlan[] = [];
+  for (const p of plans) {
+    const copy = structuredClone(p);
+    if (await syncStudyBlocks(p, s)) { before.push(copy); await db.plans.put(p); }
+  }
+  return async () => { await db.plans.bulkPut(before); };
+}
+
+/** v10: depois da meia-noite já é o dia seguinte em todas as telas. Uma vez só. */
+export async function migrateMidnight() {
+  const s = await db.settings.get('main');
+  if (!s || s.midnightDay) return;
+  await db.settings.put({ ...s, dayStartHour: 0, midnightDay: true });
 }

@@ -8,6 +8,7 @@ import { db } from '../../../db/db';
 import { IconCheck } from '../../icons';
 import { PageHead } from '../../components/PageHead';
 import { useUI } from '../../ui';
+import { NumInput } from '../../components/NumInput';
 
 export function DevendoPage({ today }: { today: string }) {
   const ui = useUI();
@@ -75,7 +76,7 @@ export function DevendoPage({ today }: { today: string }) {
             )}
             <input type="text" style={{ marginTop: 8 }} placeholder="Quem? (ex.: Mãe)" value={person} onChange={(e) => setPerson(e.target.value)} />
             <input type="text" style={{ marginTop: 8 }} placeholder="Motivo (opcional)" value={text} onChange={(e) => setText(e.target.value)} />
-            <input type="number" inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <NumInput inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
             <button className="btn primary wide" style={{ marginTop: 10 }} disabled={!person.trim()} onClick={add}>Anotar</button>
           </div>
         </div>

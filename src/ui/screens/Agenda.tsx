@@ -15,6 +15,7 @@ import { setMastheadSub } from '../ui';
 import { JAR_COLOR } from '../components/TimeJar';
 import { DayTimeline } from '../components/DayTimeline';
 import { Challenges } from '../components/Challenges';
+import { NumInput } from '../components/NumInput';
 
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WDL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -54,7 +55,9 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                 const tot = Math.max(1, bl.reduce((n, b) => n + b.duration, 0));
                 return (
                   <button key={d} role="tab" aria-selected={d === date} className={`wkcol${d === date ? ' on' : ''}${d === today ? ' today' : ''}`} onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`}>
-                    <span className="pile">{bl.map((b) => <i key={b.id} style={{ flexGrow: b.duration / tot, background: JAR_COLOR[b.category], opacity: b.status === 'done' ? 0.45 : 1 }} />)}</span>
+                    <span className="books">{booksOf(bl).map((k) => (
+                      <i key={k.cat} title={k.cat} style={{ flexGrow: k.min / tot, height: `${BOOK_H[k.cat] ?? 70}%`, background: JAR_COLOR[k.cat], opacity: k.done ? 0.45 : 1 }} />
+                    ))}</span>
                     <span className="wd">{d === today ? 'Hoje' : WD[parseYmd(d).getDay()]}</span>
                     <span className="dn">{Number(d.slice(8))}</span>
                   </button>
@@ -83,6 +86,7 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                         ))}
                         {!visibleBlocks(p).some((b) => b.category !== 'sono') && <p className="empty">Dia livre.</p>}
                         <div className="quietrow" style={{ justifyContent: 'flex-start', gap: 4 + 'px 22px' }}>
+                          <button className="link" onClick={() => ui.open({ type: 'montar', date: d })}>Montar este dia</button>
                           <button className="link" onClick={() => setEditing(d)}>Reorganizar este dia</button>
                           {d >= today && <button className="link" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
                         </div>
@@ -321,7 +325,7 @@ function AddBlock({ date, onDone }: { date: string; onDone: () => void }) {
       <input type="text" placeholder="O quê? Ex.: Consulta dermatologista" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
       <div className="row">
         <input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-        <input type="number" min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="inline-num" />
+        <NumInput min={0} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="inline-num" />
         <span className="meta">min</span>
       </div>
       <label className="row meta"><input type="checkbox" checked={fixed} onChange={(e) => setFixed(e.target.checked)} /> Compromisso com hora marcada (consulta, aula…)</label>
@@ -387,4 +391,16 @@ function MonthView({ today, onPick }: { today: string; onPick: (d: string) => vo
       <p className="sub" style={{ marginTop: 10 }}>O ponto indica dias com prioridade definida.</p>
     </div>
   );
+}
+
+/** Na estante, cada tipo de atividade do dia vira um livro em pé: mais largo quanto mais tempo. */
+const BOOK_H: Partial<Record<Category, number>> = { estudo: 100, planejamento: 92, treino: 84, autocuidado: 76, alimentacao: 68, lazer: 88, descanso: 80 };
+function booksOf(bl: PlanBlock[]) {
+  const m = new Map<Category, { cat: Category; min: number; done: boolean }>();
+  for (const b of bl) {
+    const k = m.get(b.category);
+    if (k) { k.min += b.duration; k.done = k.done && b.status === 'done'; }
+    else m.set(b.category, { cat: b.category, min: b.duration, done: b.status === 'done' });
+  }
+  return [...m.values()];
 }

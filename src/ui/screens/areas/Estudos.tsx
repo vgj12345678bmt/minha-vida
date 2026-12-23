@@ -11,6 +11,7 @@ import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { useUI } from '../../ui';
 import { EstudosPlano } from './EstudosPlano';
+import { NumInput } from '../../components/NumInput';
 
 export function EstudosPage({ settings, today }: { settings: Settings; today: string }) {
   const ui = useUI();
@@ -40,7 +41,7 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
             <div className="progress"><div style={{ width: `${Math.min(100, (realH / goalH) * 100)}%` }} /></div>
             <div className="meta">Meta: {goalH} h por semana · planejado: {((est?.plannedMin ?? 0) / 60).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h{plan?.realMin ? ` · planejamento (à parte): ${Math.round(plan.realMin)} min` : ''}</div>
             <div className="row" style={{ marginTop: 10 }}>
-              <input type="number" value={goal} onChange={(e) => setGoal(e.target.value)} className="inline-num" />
+              <NumInput value={goal} onChange={(e) => setGoal(e.target.value)} className="inline-num" />
               <span className="meta grow">horas por semana</span>
               <button className="btn small" onClick={() => ui.run(() => A.saveSettings({ studyWeeklyHours: Number(goal) || 10 }), 'Meta salva')}>Salvar</button>
             </div>
@@ -105,9 +106,9 @@ function CourseSheet({ c, objectives, onClose }: { c: Partial<Course>; objective
         <input type="text" placeholder="Nome do curso" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input type="url" placeholder="Link do material (opcional)" value={f.link ?? ''} onChange={(e) => setF({ ...f, link: e.target.value })} />
         <div className="grid2">
-          <label className="field"><span>Total (opcional)</span><input type="number" value={f.total ?? ''} onChange={(e) => setF({ ...f, total: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span>Total (opcional)</span><NumInput value={f.total ?? ''} onChange={(e) => setF({ ...f, total: e.target.value ? Number(e.target.value) : undefined })} /></label>
           <label className="field"><span>Unidade</span><input type="text" value={f.unit ?? ''} onChange={(e) => setF({ ...f, unit: e.target.value })} /></label>
-          <label className="field"><span>Já feito</span><input type="number" value={f.done ?? 0} onChange={(e) => setF({ ...f, done: Number(e.target.value) })} /></label>
+          <label className="field"><span>Já feito</span><NumInput value={f.done ?? 0} onChange={(e) => setF({ ...f, done: Number(e.target.value) })} /></label>
         </div>
         <select value={f.objectiveId ?? ''} onChange={(e) => setF({ ...f, objectiveId: e.target.value || undefined })}>
           <option value="">Sem objetivo vinculado</option>

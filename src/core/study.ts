@@ -378,3 +378,35 @@ export function paceFinish(list: StudyItem[], today: string, now = Date.now()): 
   d.setDate(d.getDate() + Math.ceil(left / perDay));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/**
+ * Recomeça o plano numa data: tudo o que não foi feito é redistribuído até o prazo,
+ * na ordem original (cursos em sequência; avulsos e projeto onde já estavam encaixados),
+ * com carga parecida por dia. Nada é cortado. A nova data vira a data original.
+ */
+export function restartPlan(items: StudyItem[], meta: Pick<StudyMeta, 'deadline' | 'protected' | 'days'>, from: string): StudyItem[] {
+  const days = viableDays(meta, from);
+  if (!days.length) return items;
+  const open = items.filter(isOpen).sort((a, b) => a.originalDate.localeCompare(b.originalDate) || a.order - b.order);
+  const total = open.reduce((n, i) => n + leftMin(i), 0);
+  const target = total / days.length;
+  const out = new Map(items.map((i) => [i.id, i]));
+  let acc = 0;
+  let last = 0;
+  for (const it of open) {
+    const m = leftMin(it);
+    // cada item vai para o dia em que cai o meio dele na soma acumulada: carga parecida e ordem mantida
+    const d = Math.max(last, Math.min(days.length - 1, Math.floor((acc + m / 2) / Math.max(1, target))));
+    last = d;
+    out.set(it.id, { ...it, date: days[d], originalDate: days[d], skippedOn: undefined });
+    acc += m;
+  }
+  return items.map((i) => out.get(i.id)!);
+}
+
+/** O primeiro dia do plano já passou sem nada marcado: hora de oferecer recomeçar. */
+export function planStartPassed(items: StudyItem[], today: string): string | undefined {
+  if (!items.length || items.some((i) => i.status !== 'pendente')) return undefined;
+  const first = items.reduce((m, i) => (i.originalDate < m ? i.originalDate : m), items[0].originalDate);
+  return first <= today ? first : undefined;
+}

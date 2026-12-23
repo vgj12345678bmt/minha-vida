@@ -94,3 +94,12 @@ Outras decisões de construção:
 - Passkey/bloqueio do app.
 - Plano semanal de refeições fica no localStorage (fora do backup) — mover para o banco.
 - Assistente com IA: só se houver opção gratuita aprovada. Apple Watch/Saúde só no nativo.
+
+## v10 (23/12)
+- Dia do zero (padrão, `dayMode: 'zero'`): cada dia novo vem só com banho da manhã, dormir e as aulas/temas do dia (cada um com nome e tempo, `studyId`). Dias futuros intocados feitos por modelo viram dia do zero. Modelos continuam com `dayMode: 'modelo'`.
+- Montar o dia (folha `montar`): horários de acordar/dormir, sugestões saudáveis, itens usados nos modelos, "Outra coisa", Arrumar os horários (arrastar), avisos no Calendário (10 min antes de cada coisa, 45 min antes de dormir). Entradas: Hoje (Montar hoje/amanhã e cartão "Amanhã"), menu, Semana.
+- Recomeçar o plano de estudos (`restartPlan`) com desfazer; dias de hoje em diante acompanham o plano (`resyncStudyDays`) e marcar feito liga atividade e tarefa.
+- Dia vira à meia-noite (`dayStartHour: 0`, migração única `midnightDay`).
+- Campos de número com `NumInput` (o 0 sai; toque seleciona). Esticar duração só depois de segurar (toque).
+- Semana: livros em pé por tipo de atividade. Ícone: colina com bandeira.
+- Próximo: mapa mental nos Objetivos com sugestões por tipo de objetivo; Estudos com abas Projeto, Dias, Cursos, Avulsos; "Falta completar" no fim da Hoje; ordem do mais usado ao menos usado.

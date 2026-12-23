@@ -1,5 +1,5 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
-import { StudyCard } from '../../components/Study';
+import { RestartStudyCard, StudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayWord, formatMinutes, parseYmd, weekdayName } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
@@ -138,7 +138,7 @@ export function EstudosPlano({ today }: { today: string }) {
             {todayOpen > 0 && <i className="mj-now">agora</i>}
             {Array.from({ length: Math.min(todayDone, 6) }).map((_, k) => <i key={k} className="mj-done">✓</i>)}
           </div>
-          <div className="sf-main"><StudyCard date={today} /></div>
+          <div className="sf-main"><RestartStudyCard /><StudyCard date={today} /></div>
         </div>
       </div>
       <div className="sf-count">

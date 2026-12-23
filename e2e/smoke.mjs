@@ -74,6 +74,12 @@ await step('captura rápida', async () => {
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.getByText('Guardado em Ideias').waitFor();
 });
+await step('Montar hoje: escolher com toques', async () => {
+  await page.getByRole('button', { name: 'Montar hoje' }).first().click();
+  for (const t of ['Café da manhã', 'Almoço', 'Academia', 'Lazer protegido', 'Jantar', 'Descanso']) await page.locator('.pickgrid button', { hasText: t }).first().click();
+  await page.getByRole('button', { name: 'Salvar assim' }).click();
+  await page.getByText('Dia de hoje montado').waitFor();
+});
 await step('desafios do dia aparecem e trocam', async () => {
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
   await page.getByText('Desafios do dia').waitFor();
@@ -128,14 +134,13 @@ await step('Revisão noturna', async () => {
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.reload();
   await page.locator('.jarfoot').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
-  await page.getByText('Seu amanhã já está pronto').click();
-  await page.getByText('Seu dia já está organizado.').waitFor();
-  await page.screenshot({ path: `${shots}/4-revisao.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Plantão', exact: true }).click();
-  await page.getByRole('button', { name: 'Plantão diurno 12 h' }).click();
-  await page.locator('.summary li', { hasText: 'Plantão' }).waitFor();
-  await page.getByRole('button', { name: 'Confirmar meu dia' }).click();
-  await page.getByText('Amanhã está pronto').waitFor();
+  await page.getByText('Monte o seu amanhã.').click();
+  await page.locator('.sheet.montar').waitFor();
+  await page.screenshot({ path: `${shots}/4-montar.png`, fullPage: true });
+  await page.locator('.pickgrid button', { hasText: /^Almoço\d/ }).first().click();
+  await page.locator('.mrow', { hasText: /Almoço/ }).first().waitFor();
+  await page.getByRole('button', { name: 'Salvar assim' }).click();
+  await page.getByText('Dia de amanhã montado').waitFor();
 });
 await step('Objetivos: centro + todo dia / toda semana → agenda', async () => {
   await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
@@ -259,6 +264,9 @@ await step('layout de Mac', async () => {
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByRole('button', { name: 'Levantei' }).click();
   await p2.locator('.jar').first().waitFor();
+  await p2.getByRole('button', { name: 'Montar hoje' }).first().click();
+  for (const t of ['Almoço', 'Jantar', 'Academia', 'Café da manhã']) await p2.locator('.pickgrid button', { hasText: t }).first().click();
+  await p2.getByRole('button', { name: 'Salvar assim' }).click();
   await p2.screenshot({ path: `${shots}/mac-hoje.png` });
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Reorganizar este dia' }).click();
