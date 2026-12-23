@@ -79,11 +79,17 @@ export async function refreshPush(force = false, extra: PushItem[] = []): Promis
   try {
     const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
     if (!sub) { await db.kv.put({ k: 'push', v: { ...ps, on: false } }); return; }
-    const items = [...extra, ...(await currentItems())].sort((a, b) => a.at - b.at);
-    const sig = stableStringify(items.map((i) => [Math.round(i.at / 60_000), i.title, i.tag]));
+    // Avisos avulsos (como o de teste) ficam guardados até a hora deles: senão a próxima
+    // atualização automática da lista (por exemplo ao fechar o app) apagaria o aviso antes de ele sair.
+    const now = Date.now();
+    const kept = (((await db.kv.get('pushExtra'))?.v as PushItem[] | undefined) ?? []).filter((i) => i.at > now);
+    const extras = [...kept, ...extra];
+    if (extra.length || kept.length !== extras.length) await db.kv.put({ k: 'pushExtra', v: extras });
+    const items = [...extras, ...(await currentItems(now))].sort((a, b) => a.at - b.at);
+    const sig = stableStringify(items.map((i) => [Math.round(i.at / 1000), i.title, i.tag]));
     if (!force && sig === ps.sent && ps.at && Date.now() - ps.at < 6 * 3600_000) return items.length;
     await call('/v1/push', { method: 'PUT', body: JSON.stringify({ device: ps.device, subscription: sub.toJSON(), items }) });
-    await db.kv.put({ k: 'push', v: { ...ps, sent: extra.length ? undefined : sig, at: Date.now() } });
+    await db.kv.put({ k: 'push', v: { ...ps, sent: sig, at: Date.now() } });
     return items.length;
   } finally {
     busy = false;
@@ -91,7 +97,7 @@ export async function refreshPush(force = false, extra: PushItem[] = []): Promis
 }
 
 export async function testPush(): Promise<void> {
-  await refreshPush(true, [{ at: Date.now() + 20_000, title: 'Teste do Farol', body: 'Se você está lendo isto, os avisos funcionam. 🌅', tag: 'teste' }]);
+  await refreshPush(true, [{ at: Date.now() + 20_000, title: 'Teste do Farol', body: 'Se você está lendo isto, os avisos funcionam. 🌅', tag: `teste-${Date.now()}` }]);
 }
 
 let started = false;

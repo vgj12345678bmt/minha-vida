@@ -17,6 +17,7 @@ describe('avisos com o app fechado', () => {
     const now = tsOf('2026-12-21', '09:30', 4);
     const items = pushItems({ plans: [plan], now, dayStartHour: 4, sleepTime: '23:00', woke: true });
     expect(items.map((i) => i.title)).toEqual(['Daqui a 10 min: Academia', 'Daqui a 45 min você vai dormir']);
+    expect(items[0].tag).not.toBe(items[1].tag);
     expect(items[0].at).toBe(tsOf('2026-12-21', '09:50', 4));
     expect(items[1].at).toBe(tsOf('2026-12-21', '22:15', 4));
   });

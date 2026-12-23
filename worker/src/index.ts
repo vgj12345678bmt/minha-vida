@@ -146,15 +146,15 @@ export class Box extends DurableObject<Env> {
     for (const [k, v] of all) {
       const due = v.items.filter((i) => i.at <= now + 5000);
       if (!due.length) continue;
-      // Se o aparelho ficou sem internet e vários avisos venceram, manda só o mais recente.
-      const send = due.filter((i) => i.at > now - 30 * 60_000).slice(-1);
+      // Avisos vencidos há muito tempo (aparelho sem internet, servidor parado) não são mandados; no máximo 3 de uma vez.
+      const send = due.filter((i) => i.at > now - 30 * 60_000).slice(-3);
       let gone = false;
       for (const i of send) {
         try {
-          const payload = await buildPushPayload({ data: JSON.stringify({ title: i.title, body: i.body, tag: i.tag }), options: { ttl: 1800, urgency: 'high', topic: (i.tag ?? 'farol').replace(/[^\w-]/g, '').slice(0, 32) || 'farol' } }, v.subscription, vapid);
+          const payload = await buildPushPayload({ data: JSON.stringify({ title: i.title, body: i.body, tag: i.tag }), options: { ttl: 1800, urgency: 'high' } }, v.subscription, vapid);
           const r = await fetch(v.subscription.endpoint, payload);
           if (r.status === 404 || r.status === 410) gone = true;
-        } catch { /* tenta de novo no próximo aviso */ }
+        } catch (e) { console.log('push falhou', i.title, e instanceof Error ? e.message : e); }
       }
       if (gone) await s.delete(k);
       else await s.put(k, { ...v, items: v.items.filter((i) => i.at > now + 5000) });

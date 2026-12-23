@@ -5,6 +5,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(d.title || 'Farol', {
     body: d.body || '',
     tag: d.tag || undefined,
+    renotify: !!d.tag,
     icon: 'icon-192.png',
     badge: 'icon-192.png',
     data: { url: self.registration.scope },
