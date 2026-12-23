@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as A from '../db/actions';
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
-import { IconPlus } from './icons';
+import { IconBook, IconCal, IconFlag, IconPlus, IconSun } from './icons';
 import { TABS, UIProvider, useUI, type Tab } from './ui';
 import { Onboarding } from './screens/Onboarding';
 import { Hoje } from './screens/Hoje';
@@ -12,6 +12,7 @@ import { DoneSheet } from './screens/Piloto';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { MinhaVida } from './screens/MinhaVida';
+import { DayClock } from './components/Book';
 import { QuickSheet } from './components/QuickSheet';
 import { SideDrawer } from './components/SideDrawer';
 import { Revisao } from './screens/Revisao';
@@ -48,22 +49,23 @@ function Shell({ settings }: { settings: Settings }) {
         {ui.tab === 'objetivos' && <ObjetivosTab settings={settings} today={today} />}
         {ui.tab === 'mais' && <MinhaVida settings={settings} today={today} />}
       </main>
-      <TopBar today={today} />
+      <TopBar today={today} settings={settings} />
       <SideDrawer today={today} />
       <nav className="tabbar">
         <div className="brand">MINHA VIDA</div>
         {([
-          ['hoje', 'Hoje'],
-          ['semana', 'Semana'],
-          ['objetivos', 'Objetivos'],
-          ['mais', 'Estudos'],
-        ] as [Tab, string][]).flatMap(([k, label]) => [
+          ['hoje', 'Hoje', <IconSun key="i" />],
+          ['semana', 'Semana', <IconCal key="i" />],
+          ['objetivos', 'Objetivos', <IconFlag key="i" />],
+          ['mais', 'Estudos', <IconBook key="i" />],
+        ] as [Tab, string, React.ReactNode][]).flatMap(([k, label, icon]) => [
           k === 'objetivos' && (
             <button key="plus" className="plus" aria-label="Registrar ou tirar da cabeça" onClick={() => ui.open({ type: 'capture' })}>
               <IconPlus /><span>Tirar da cabeça</span>
             </button>
           ),
           <button key={k} className={(k === 'mais' ? ui.tab === 'mais' && (ui.page ?? '').startsWith('estudos') : ui.tab === k) ? 'on' : ''} onClick={() => { if (k === 'mais') ui.goPage('estudos'); if (k === 'semana') ui.openDay(null); ui.setTab(k); }}>
+            {icon}
             {label}
           </button>,
         ])}
@@ -100,7 +102,8 @@ const PAGE_NAME: Record<string, [string, string?]> = {
   'treino-run': ['Cuidar de mim', 'Treino'],
   alimentacao: ['Cuidar de mim', 'Comida, água e sono'],
   financas: ['Dinheiro', 'Resumo'],
-  devendo: ['Dinheiro', 'Quem me deve'],
+  devendo: ['Dinheiro', 'A receber'],
+  gastos: ['Dinheiro', 'Gastos'],
 };
 
 function secOf(tab: Tab, page: string | null): string {
@@ -113,12 +116,14 @@ function secOf(tab: Tab, page: string | null): string {
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-/** Cabeçalho de jornal: Menu | título na caixinha vermelha | página do ano. */
-function TopBar({ today }: { today: string }) {
+/** Cabeçalho: Menu, onde ela está e o relógio do dia. */
+function TopBar({ today, settings }: { today: string; settings: Settings }) {
   const ui = useUI();
-  const [subs, setSubs] = useState<Record<string, string>>({});
+  const now = useNow(30000);
+  const plan = useLiveQuery(() => db.plans.get(today), [today]);
+  const [subs, setSubs] = useState<Record<string, { sub: string; title?: string }>>({});
   useEffect(() => {
-    const f = (e: Event) => { const d = (e as CustomEvent).detail as { key: string; sub: string }; setSubs((s) => (s[d.key] === d.sub ? s : { ...s, [d.key]: d.sub })); };
+    const f = (e: Event) => { const d = (e as CustomEvent).detail as { key: string; sub: string; title?: string }; setSubs((s) => (s[d.key]?.sub === d.sub && s[d.key]?.title === d.title ? s : { ...s, [d.key]: { sub: d.sub, title: d.title } })); };
     window.addEventListener('mv:sub', f);
     return () => window.removeEventListener('mv:sub', f);
   }, []);
@@ -127,22 +132,23 @@ function TopBar({ today }: { today: string }) {
   const k = (ui.page ?? '').split(':')[0];
   let title: string;
   let sub: string;
-  if (ui.tab === 'hoje') { title = `${WEEK[d.getDay()].replace('-feira', '')}, ${d.getDate()}`; sub = `${MONTHS[d.getMonth()]} de ${d.getFullYear()}`; }
-  else if (ui.tab === 'semana') { title = 'Semana'; sub = subs.semana ?? ''; }
-  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = subs.objetivos ?? `em ${MONTHS[d.getMonth()]}`; }
-  else if (k === 'estudos') { title = 'Estudos'; sub = subs.estudos ?? 'Aulas e temas avulsos'; }
-  else if (PAGE_NAME[k]) { const [a, b] = PAGE_NAME[k]; title = b ?? a; sub = b ? a : 'Menu › ' + a; }
+  if (ui.tab === 'hoje') { title = subs.hoje?.title ?? `${WEEK[d.getDay()]}, ${d.getDate()}`; sub = subs.hoje?.sub ?? `${WEEK[d.getDay()]}, ${d.getDate()} · página ${doy}`; }
+  else if (ui.tab === 'semana') { title = 'Semana'; sub = subs.semana?.sub ?? ''; }
+  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = subs.objetivos?.sub ?? `em ${MONTHS[d.getMonth()]}`; }
+  else if (k === 'estudos') { title = 'Estudos'; sub = subs.estudos?.sub ?? 'Aulas e temas avulsos'; }
+  else if (PAGE_NAME[k]) { const [a, b] = PAGE_NAME[k]; title = b ?? a; sub = b ? a : 'Menu'; }
   else { title = 'Tudo'; sub = 'todas as seções'; }
   return (
     <header className="topbar masthead">
-      <div className="mh-in">
-        <button className="menubtn" onClick={() => window.dispatchEvent(new Event('mv:menu'))} aria-label="Abrir o menu">Menu</button>
-        <div className="mh-title" aria-label={`Você está em ${title}${sub ? ', ' + sub : ''}`}>
-          <h1>{title}</h1>
-          {sub && <span>{sub}</span>}
-        </div>
-        <div className="mh-page"><span>página</span><b>{doy}</b></div>
+      <button className="menubtn" onClick={() => window.dispatchEvent(new Event('mv:menu'))} aria-label="Abrir o menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <span>Menu</span>
+      </button>
+      <div className="mh-title" aria-label={`Você está em ${title}${sub ? ', ' + sub : ''}`}>
+        <h1>{title}</h1>
+        {sub && <span>{sub}</span>}
       </div>
+      <div className="mh-clock">{plan && <DayClock now={now} plan={plan} dayStartHour={settings.dayStartHour} size={64} />}</div>
     </header>
   );
 }

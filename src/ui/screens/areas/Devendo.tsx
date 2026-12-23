@@ -1,8 +1,9 @@
-// Quem está me devendo: uma lista por pessoa, somando o que cada uma deve.
+// A receber: uma lista por pessoa, somando o que cada uma deve.
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { brl } from '../../../core/finance';
 import { addDebt, deleteDebt, setPaid } from '../../../db/debts';
+import { deleteExpense } from '../../../db/expenses';
 import { db } from '../../../db/db';
 import { IconCheck } from '../../icons';
 import { PageHead } from '../../components/PageHead';
@@ -27,11 +28,11 @@ export function DevendoPage({ today }: { today: string }) {
       setText('');
       setAmount('');
       return u;
-    }, `Anotado: ${person.trim()} te deve`);
+    }, `A receber de ${person.trim()}`);
 
   return (
     <div>
-      <PageHead title="Quem me deve" sub={open.length ? `${open.length} ${open.length === 1 ? 'coisa em aberto' : 'coisas em aberto'}` : 'Ninguém te devendo agora'} />
+      <PageHead title="A receber" sub={open.length ? `${open.length} ${open.length === 1 ? 'coisa em aberto' : 'coisas em aberto'}` : 'Nada a receber agora'} />
       <div className="cols">
         <div>
           {byPerson.map(({ p, list }) => {
@@ -48,20 +49,20 @@ export function DevendoPage({ today }: { today: string }) {
                       <span className="name" style={{ flex: '0 1 auto' }}>{d.text}</span>
                       <span className="lead" />
                       <span className="end">{d.amount ? brl(d.amount) : d.date.split('-').reverse().slice(0, 2).join('/')}</span>
-                      <button className={`check${d.paid ? ' on' : ''}`} aria-label={d.paid ? `Desmarcar ${d.text}` : `${p} pagou ${d.text}`}
-                        onClick={() => ui.run(() => setPaid(d.id, !d.paid), d.paid ? 'Voltou para em aberto' : `${p} pagou`)}>{d.paid ? <IconCheck /> : null}</button>
+                      <button className={`check${d.paid ? ' on' : ''}`} aria-label={d.paid ? `Desmarcar ${d.text}` : `Recebi de ${p}: ${d.text}`}
+                        onClick={() => ui.run(() => setPaid(d.id, !d.paid), d.paid ? 'Voltou para a receber' : `Recebi de ${p}`)}>{d.paid ? <IconCheck /> : null}</button>
                     </div>
                   ))}
                 </div>
                 {showPaid && list.some((d) => d.paid) && (
-                  <button className="link" onClick={() => ui.run(async () => { const us = await Promise.all(list.filter((d) => d.paid).map((d) => deleteDebt(d.id))); return async () => { for (const u of us) await u(); }; }, 'Pagos apagados')}>Apagar os pagos de {p}</button>
+                  <button className="link" onClick={() => ui.run(async () => { const us = await Promise.all(list.filter((d) => d.paid).map((d) => deleteDebt(d.id))); return async () => { for (const u of us) await u(); }; }, 'Recebidos apagados')}>Apagar os recebidos de {p}</button>
                 )}
               </div>
             );
           })}
-          {!byPerson.length && <p className="empty">Quando alguém te dever algo, anote aqui ou pelo botão +.</p>}
+          {!byPerson.length && <p className="empty">Quando tiver algo a receber de alguém, anote aqui ou pelo botão + › Dinheiro.</p>}
           {all.some((d) => d.paid) && (
-            <div className="linkrow"><button className="link" onClick={() => setShowPaid(!showPaid)}>{showPaid ? 'Esconder os pagos' : 'Ver os pagos'}</button></div>
+            <div className="linkrow"><button className="link" onClick={() => setShowPaid(!showPaid)}>{showPaid ? 'Esconder os recebidos' : 'Ver os recebidos'}</button></div>
           )}
         </div>
         <div>
@@ -73,11 +74,45 @@ export function DevendoPage({ today }: { today: string }) {
               </div>
             )}
             <input type="text" style={{ marginTop: 8 }} placeholder="Quem? (ex.: Mãe)" value={person} onChange={(e) => setPerson(e.target.value)} />
-            <input type="text" style={{ marginTop: 8 }} placeholder="O quê?" value={text} onChange={(e) => setText(e.target.value)} />
+            <input type="text" style={{ marginTop: 8 }} placeholder="Motivo (opcional)" value={text} onChange={(e) => setText(e.target.value)} />
             <input type="number" inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <button className="btn primary wide" style={{ marginTop: 10 }} disabled={!person.trim() || (!text.trim() && !val)} onClick={add}>Anotar</button>
+            <button className="btn primary wide" style={{ marginTop: 10 }} disabled={!person.trim()} onClick={add}>Anotar</button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Gastos do dia a dia, por mês, com o total. */
+export function GastosPage({ today }: { today: string }) {
+  const ui = useUI();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const all = useLiveQuery(() => db.expenses.where('date').startsWith(month).toArray(), [month], []);
+  const list = [...all].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const total = list.reduce((n, e) => n + e.amount, 0);
+  const shift = (k: number) => { const [y, m] = month.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
+  const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  return (
+    <div>
+      <PageHead title="Gastos" sub={`${MONTHS[Number(month.slice(5)) - 1]}: ${brl(total)}`} />
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+        <button className="link" onClick={() => shift(-1)}>‹ Mês anterior</button>
+        {month !== today.slice(0, 7) && <button className="link" onClick={() => shift(1)}>Próximo ›</button>}
+      </div>
+      <div className="card">
+        <div className="idx">
+          {list.map((e) => (
+            <div key={e.id} className="idxrow">
+              <span className="t">{e.date.split('-').reverse().slice(0, 2).join('/')}</span>
+              <span className="name">{e.what}</span>
+              <span className="lead" />
+              <span className="end">{brl(e.amount)}</span>
+              <button className="link small" aria-label={`Apagar ${e.what}`} onClick={() => ui.run(() => deleteExpense(e.id), 'Gasto apagado')}>Apagar</button>
+            </div>
+          ))}
+        </div>
+        {!list.length && <p className="empty">Nenhum gasto anotado neste mês. Anote pelo botão + › Dinheiro › Gastei.</p>}
       </div>
     </div>
   );

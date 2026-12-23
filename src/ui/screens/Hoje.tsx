@@ -8,10 +8,13 @@ import type { DayPlan, PlanBlock, Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { useDayEvents, useNow, usePersistent } from '../hooks';
-import { DayClock, freeMinutes, hoursText, LineBar, Stairs } from '../components/Book';
+import { freeMinutes, LineBar } from '../components/Book';
 import { DaySheet } from '../components/DaySheet';
 import { useUI } from '../ui';
 import { Fazendo } from './Piloto';
+import { computeJar, type JarLayer } from '../../core/jar';
+import { TimeJar, dur as jdur } from '../components/TimeJar';
+import { setMastheadSub } from '../ui';
 
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
@@ -30,6 +33,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const tomorrow = addDays(date, 1);
   const tomorrowPlan = useLiveQuery(() => db.plans.get(tomorrow), [tomorrow]);
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
+  const [foco, setFoco] = usePersistent('hoje:foco', false);
   useEffect(() => {
     const f = () => setShowDay(true);
     window.addEventListener('mv:open-day', f);
@@ -40,7 +44,9 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
 
   const wake = events.find((e) => e.type === 'wake' && !e.undone);
   const f = currentFocus(plan, now, settings.dayStartHour, wake?.ts);
-  if ((f.kind === 'active' || f.kind === 'paused') && f.block) return <Fazendo settings={settings} date={date} />;
+  const busy = (f.kind === 'active' || f.kind === 'paused') && !!f.block;
+  if (foco && !busy) queueMicrotask(() => setFoco(false));
+  if (foco && busy) return <Fazendo settings={settings} date={date} />;
 
   const dose = dueDose(meds, events, date, now, settings.dayStartHour);
   const nm = nowDayMin(now, date, settings.dayStartHour);
@@ -87,32 +93,52 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   void greet;
 
   const first = f.missed.find((b) => b.kind === 'anchor' || b.essential) ?? f.missed[0];
+  const taken = new Set(events.filter((e) => e.type === 'med' && !e.undone).map((e) => `${e.data?.medId}@${e.data?.time}`));
+  const doseMap = new Map<string, string[]>();
+  for (const m of meds.filter((x) => x.active)) for (const t of m.times) if (!taken.has(`${m.id}@${t}`) && dayMin(t, settings.dayStartHour) >= nm - 60) doseMap.set(t, [...(doseMap.get(t) ?? []), m.name]);
+  const jar = computeJar({ plan, events, doses: [...doseMap].map(([time, names]) => ({ time, names })), now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: Math.max(wake?.ts ?? 0, seenToday(date, now)) });
+  const cur = jar.current;
+  const curB = cur?.block;
+  const runLeft = cur?.running ? cur.remaining * 60000 : undefined;
+  void next; void free; void first;
+  const jarTitle = jar.free >= 0 ? `Sobram ${jdur(jar.free).replace(' min', ' min')}` : 'Já não cabe tudo hoje';
+  setTimeout(() => setMastheadSub('hoje', `${wd}, ${d.getDate()} · página ${doy}`, jarTitle), 0);
+  const onLayer = (l: JarLayer) => {
+    if (l.dose) { ui.run(async () => A.logDose({ time: l.dose!.time, meds: meds.filter((m) => l.dose!.names.includes(m.name) && m.times.includes(l.dose!.time)) }), `Tomei (${h12(l.dose.time)})`); return; }
+    ui.open({ type: 'block', date, blockId: l.block!.id });
+  };
   const main = (
     <>
       <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
-      <section className="front">
-        <div className="frontleft">
-          <div className="fl-clock">
-            <DayClock now={now} plan={plan} dayStartHour={settings.dayStartHour} />
-            <div className="freetext">
-              {free > 0 ? <>Começando agora, {free >= 60 && free < 120 ? 'sobra' : 'sobram'}<b>{hoursText(free)}</b></> : <>Começando agora,<b className="full">o dia está cheio</b></>}
-              {fixedFact && <span className="meta">{fixedFact}</span>}
-            </div>
+      {needsWake && <div className="nowcard wake"><WakeCard date={date} now={now} /></div>}
+      {fixedFact && <p className="jarfact">{fixedFact}</p>}
+      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.free < 0 && <><br />O que passou da borda pode ficar para outro dia. <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
+      <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />
+      {!needsWake && curB && (
+        <div className="jarfoot">
+          <p>{cur.running ? 'Em andamento' : curB.firstStep ? `Comece por: ${lowerFirst(curB.firstStep)}` : `Agora: ${curB.title}`}</p>
+          <div className="jarbtns">
+            {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
+            {cur.running
+              ? <button className="btn primary big grow" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`)}>Terminei</button>
+              : curB.timed || curB.duration >= 10
+                ? <button className="btn primary big grow" onClick={() => start(curB)}>Comecei</button>
+                : <button className="btn primary big grow" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`)}>Feito</button>}
           </div>
-          {!needsWake && first && (
-            <button className="fl-retomar" onClick={() => document.getElementById('retomar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-              Vamos retomar?<u>{first.title}</u>
-            </button>
-          )}
+          <div className="quietrow">
+            {!cur.running && <button className="link" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Registrado como feito: ${curB.title}`)}>Já fiz</button>}
+            <button className="link" onClick={() => ui.open({ type: 'move', date, blockId: curB.id })}>Mudar horário</button>
+            {cur.running && <button className="link" onClick={() => setFoco(true)}>Tela de foco</button>}
+            {f.kind === 'night' && <button className="link" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
+          </div>
         </div>
-        <div className="nowcard">
-          {needsWake ? <WakeCard date={date} now={now} /> : <FocusCard date={date} settings={settings} focus={f} onStart={start} now={now} />}
+      )}
+      {!needsWake && !curB && (
+        <div className="jarfoot">
+          <p>{f.kind === 'night' ? `Dormir às ${h12(settings.sleepTime)}. O que ficou para trás espera amanhã.` : 'Nada mais planejado. Descanso também é parte do plano.'}</p>
+          {f.kind === 'night' && <button className="btn primary big" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
         </div>
-      </section>
-      <figure className="pathbox">
-        <Stairs plaque next={next.title} time={next.time} onNext={() => setShowDay(true)} />
-        <figcaption>O caminho de hoje</figcaption>
-      </figure>
+      )}
       <button className="rowlink" onClick={() => setShowDay(true)}>Ver o dia inteiro</button>
     </>
   );
@@ -219,7 +245,8 @@ const dur = (m: number) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : forma
 
 /* ---------- o cartão grande do agora ---------- */
 
-function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; settings: Settings; focus: Focus; onStart: (b: PlanBlock) => void; now: number }) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; settings: Settings; focus: Focus; onStart: (b: PlanBlock) => void; now: number }) {
   const ui = useUI();
   const b = f.block;
   const sleepNow = () => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.');
@@ -276,4 +303,15 @@ function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; s
       </div>
     </div>
   );
+}
+
+/** Primeira vez que ela abriu o app neste dia: o Enrolando não conta antes disso. */
+function seenToday(date: string, now: number): number {
+  try {
+    const k = `mv:seen:${date}`;
+    const v = Number(localStorage.getItem(k));
+    if (v) return v;
+    localStorage.setItem(k, String(now));
+  } catch { /* sem armazenamento: conta pelo planejado */ }
+  return now;
 }

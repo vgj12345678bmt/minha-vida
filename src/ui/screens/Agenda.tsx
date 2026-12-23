@@ -12,6 +12,7 @@ import { IconBack, IconCheck } from '../icons';
 import { useNow } from '../hooks';
 import { useUI } from '../ui';
 import { setMastheadSub } from '../ui';
+import { JAR_COLOR } from '../components/TimeJar';
 import { DayTimeline } from '../components/DayTimeline';
 import { Challenges } from '../components/Challenges';
 
@@ -46,27 +47,32 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
       ) : (
         <div className="cols">
           <div>
-            <div className="weekbands">
-              <div className="whead" aria-hidden="true"><span>Dia</span><span>Manhã</span><span>Tarde</span><span>Noite</span></div>
+            <div className="shelf7" role="tablist" aria-label="Dias da semana">
               {week.map((d, i) => {
                 const p = plans?.[i];
-                const on = d === date;
-                const free = p ? freeAll(p, settings) : 0;
-                const label = `${WD[parseYmd(d).getDay()]} ${Number(d.slice(8))}`;
+                const bl = p ? visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside) : [];
+                const tot = Math.max(1, bl.reduce((n, b) => n + b.duration, 0));
                 return (
-                  <div key={d} className={`wday${on ? ' on' : ''}${d === today ? ' today' : ''}`}>
-                    {on ? (
-                      <div className="wopenhead">
-                        <h2>{d === today ? 'Hoje, ' : ''}{WDL[parseYmd(d).getDay()]} {Number(d.slice(8))}</h2>
-                        <span>{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</span>
-                      </div>
-                    ) : (
-                      <button className="wrow" onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`} aria-expanded={on}>
-                        <span className="wl">{label}</span>
-                        {p ? <Cells plan={p} settings={settings} /> : <><span className="wc" /><span className="wc" /><span className="wc" /></>}
-                      </button>
-                    )}
-                    {on && p && !editDay && (
+                  <button key={d} role="tab" aria-selected={d === date} className={`wkcol${d === date ? ' on' : ''}${d === today ? ' today' : ''}`} onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`}>
+                    <span className="pile">{bl.map((b) => <i key={b.id} style={{ flexGrow: b.duration / tot, background: JAR_COLOR[b.category], opacity: b.status === 'done' ? 0.45 : 1 }} />)}</span>
+                    <span className="wd">{d === today ? 'Hoje' : WD[parseYmd(d).getDay()]}</span>
+                    <span className="dn">{Number(d.slice(8))}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {week.map((d, i) => {
+              const p = plans?.[i];
+              const on = d === date;
+              if (!on) return null;
+              const free = p ? freeAll(p, settings) : 0;
+              return (
+                <div key={d} className={`wday on${d === today ? ' today' : ''}`}>
+                  <div className="wopenhead">
+                    <h2>{d === today ? 'Hoje, ' : ''}{WDL[parseYmd(d).getDay()]}{d === today ? '' : ` ${Number(d.slice(8))}`}</h2>
+                    <span>{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</span>
+                  </div>
+                  {on && p && !editDay && (
                       <div className="idx wlist">
                         {visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside).map((b) => (
                           <IdxRow key={b.id} color={blockColor(b)} name={b.title} end={h12(b.start)} done={b.status === 'done'}
@@ -82,10 +88,9 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                         </div>
                       </div>
                     )}
-                  </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
             <div className="row" style={{ justifyContent: 'space-between', margin: '10px 4px 0' }}>
               <button className="link" onClick={() => setDate(addDays(date, -7))}>‹ Semana anterior</button>
               <button className="link" onClick={() => setMonth(true)}>Mês</button>
@@ -134,7 +139,7 @@ function freeAll(p: DayPlan, settings: Settings) {
 
 /** Faixa do dia: cada atividade é um pedaço colorido, do acordar ao dormir. */
 /** Manhã, tarde e noite: quais tipos de atividade há em cada parte. */
-function Cells({ plan, settings }: { plan: DayPlan; settings: Settings }) {
+export function Cells({ plan, settings }: { plan: DayPlan; settings: Settings }) {
   const ds = settings.dayStartHour;
   const parts: [number, number][] = [[0, dayMin('12:00', ds)], [dayMin('12:00', ds), dayMin('18:00', ds)], [dayMin('18:00', ds), 24 * 60]];
   const bl = visibleBlocks(plan).filter((b) => b.category !== 'sono' && !b.inside && b.category !== 'alimentacao' && b.kind !== 'anchor');

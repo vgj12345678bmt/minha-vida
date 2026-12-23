@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { StudyPlanMap } from '../components/StudyPlanMap';
 import { GoalScene, type SceneGoal } from '../components/GoalScene';
 import { useStudy } from '../components/Study';
-import { isStudy, progressOf } from '../../core/study';
+import { isStudy, paceFinish, progressOf } from '../../core/study';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { alignment, ALIGNMENT_LABEL, ALIGNMENT_OPTIONS } from '../../core/objectives';
 import { newId } from '../../core/ids';
@@ -403,7 +403,7 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
     ? `${HORIZON_LABEL[sel.horizon]}${sel.deadline ? ` · faltam ${Math.max(0, daysBetween(today, sel.deadline))} dias` : ''}${wExp ? ` · ${wDone} de ${wExp} na semana` : ''}`
     : '';
 
-  const studyGoals: (SceneGoal & { sub: string })[] = [];
+  const studyGoals: (SceneGoal & { sub: string; pace?: string; deadline?: string })[] = [];
   if (sMeta && sItems.length) {
     const names = sMeta.goals.length ? sMeta.goals : [{ key: 'r1', name: 'Estudos' }, { key: 'projeto', name: 'Projeto' }];
     const st = sItems.filter(isStudy);
@@ -411,11 +411,11 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
     const ps = progressOf(st);
     const pp = progressOf(pj);
     for (const g of names) {
-      if (g.key === 'projeto' && pj.length) studyGoals.push({ id: 'study:projeto', name: g.name, pct: pp.pct, path: 'road', color: '#D99A2B', sub: `${pp.done} de ${pp.total} tarefas` });
-      else if (g.key !== 'projeto' && st.length) studyGoals.push({ id: 'study:' + g.key, name: g.name, pct: ps.pct, path: 'road', color: '#B98A63', sub: `${ps.done} de ${ps.total} temas` });
+      if (g.key === 'projeto' && pj.length) studyGoals.push({ id: 'study:projeto', name: g.name, pct: pp.pct, path: 'road', color: '#D99A2B', sub: `${pp.done} de ${pp.total} tarefas`, pace: paceFinish(pj, today), deadline: sMeta.deadline });
+      else if (g.key !== 'projeto' && st.length) studyGoals.push({ id: 'study:' + g.key, name: g.name, pct: ps.pct, path: 'road', color: '#B98A63', sub: `${ps.done} de ${ps.total} temas`, pace: paceFinish(st, today), deadline: sMeta.deadline });
     }
   }
-  const objGoals: (SceneGoal & { sub: string })[] = visible.map((o, i) => ({
+  const objGoals: (SceneGoal & { sub: string; pace?: string; deadline?: string })[] = visible.map((o, i) => ({
     id: o.id,
     name: o.title,
     pct: objPct(o),
@@ -442,8 +442,8 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
           {allGoals.map((g) => (
             <button key={g.id} className={(studySel ? g.id.startsWith('study:') : sel?.id === g.id) ? 'on' : ''} onClick={() => pickGoal(g.id)}>
               <span className="gt"><i style={{ background: g.color }} />{g.name}</span>
-              <b>{g.pct}%</b>
-              <small>{g.sub}</small>
+              {g.pace ? <span className="gpace">Nesse ritmo, você chega em <b>{ddmm(g.pace)}</b></span> : <span className="gpace none">Ainda sem histórico para estimar a chegada</span>}
+              <small>{g.sub}{g.deadline ? ` · prazo ${ddmm(g.deadline)}` : ''}</small>
             </button>
           ))}
         </div>
@@ -589,6 +589,7 @@ function ActionSheet({ o, a, today, onClose }: { o: Objective; a: Partial<Object
 }
 
 const FLAG_COLORS = ['#4E8F6D', '#3F7BA3', '#B9566F', '#8A7BB0', '#C9844A', '#6E9C9A'];
+const ddmm = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
 const ROAD_AREA = /estud|trabalh|carreir|resid|profiss|plant|hospital|prova|curso|projeto/i;
 
 /** Quanto do objetivo já foi feito: pela quantidade, pelas etapas ou, sem nada disso, 0. */

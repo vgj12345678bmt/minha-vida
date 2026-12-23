@@ -8,12 +8,13 @@ import type { ItemKind, Settings } from '../../core/types';
 import * as A from '../../db/actions';
 import * as M from '../../db/modules';
 import { addDebt } from '../../db/debts';
+import { addExpense } from '../../db/expenses';
 import { db } from '../../db/db';
 import { useDayEvents, usePersistent } from '../hooks';
 import { useUI } from '../ui';
 
 const MEALS = ['Café da manhã', 'Almoço', 'Lanche', 'Jantar'];
-type Mode = null | 'meal' | 'debt';
+type Mode = null | 'meal' | 'debt' | 'money';
 
 type SpeechCtor = new () => { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
 
@@ -28,6 +29,7 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
   const meds = useLiveQuery(() => db.meds.toArray(), [], []);
   const events = useDayEvents(today);
   const dose = dueDose(meds, events, today, Date.now(), settings.dayStartHour);
+  const cups = events.filter((e) => e.type === 'water' && !e.undone).length;
   const cont = settings.waterContainers.find((c) => c.id === settings.defaultWaterId) ?? settings.waterContainers[0];
 
   const save = async () => {
@@ -64,12 +66,12 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
     <div className="sheet-bg top" onClick={ui.close}>
       <div className="sheet topsheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Registrar">
         <div className="sheet-head">
-          <h3>{mode === 'meal' ? 'Refeição' : mode === 'debt' ? 'Quem está me devendo' : 'Registrar'}</h3>
+          <h3>{mode === 'meal' ? 'Refeição' : mode === 'debt' || mode === 'money' ? 'Dinheiro' : 'Registrar'}</h3>
           <button className="btn ghost small" onClick={mode ? () => setMode(null) : ui.close}>{mode ? 'Voltar' : 'Fechar'}</button>
         </div>
 
         {mode === 'meal' && <MealQuick today={today} onDone={ui.close} />}
-        {mode === 'debt' && <DebtQuick today={today} onDone={ui.close} />}
+        {(mode === 'debt' || mode === 'money') && <MoneyQuick today={today} onDone={ui.close} start={mode === 'debt' ? 'receber' : 'gastei'} />}
 
         {!mode && (
           <>
@@ -82,10 +84,13 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
             {context && <p className="meta" style={{ marginTop: 6 }}>Fica ligado a: {context}</p>}
 
             <div className="label" style={{ margin: '20px 0 10px' }}>Registrar rápido</div>
+            <div className="watercard qwater">
+              <span className="cups" aria-hidden="true">{Array.from({ length: Math.min(cups, 12) }).map((_, k) => <i key={k} />)}{!cups && <i className="empty" />}</span>
+              <span className="grow"><b>Água</b><small>{cups} {cups === 1 ? 'copo' : 'copos'} hoje</small></span>
+              <button className="link" onClick={() => (cont ? ui.run(async () => { const u = await A.logWater(cont.ml, cont.id); ui.close(); return u; }, `+1 ${cont.name.toLowerCase()} de água`) : ui.open({ type: 'water' }))}>+1 {cont ? cont.name.toLowerCase() : 'copo'}</button>
+            </div>
             <div className="quickgrid">
-              <button onClick={() => (cont ? ui.run(async () => { const u = await A.logWater(cont.ml, cont.id); ui.close(); return u; }, `+1 ${cont.name.toLowerCase()} de água`) : ui.open({ type: 'water' }))}>
-                <Ico d="M12 3C9 8 6 11 6 15a6 6 0 0012 0c0-4-3-7-6-12z" c="#6F95B5" /><span>Água</span>
-              </button>
+
               <button onClick={() => setMode('meal')}><Ico d="M5 11h14a7 7 0 01-14 0zM12 4v4M8 5v3M16 5v3" c="#D9926E" /><span>Refeição</span></button>
               <button onClick={() => { ui.close(); ui.setTab('mais'); ui.goPage('saude'); }}><Ico d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" c="#4C7C5F" /><span>Treino</span></button>
               <button onClick={() => (dose ? ui.run(async () => { const u = await A.logDose(dose); ui.close(); return u; }, `Tomei: ${dose.meds.map((m) => m.name).join(', ')} (${h12(dose.time)})`) : (ui.close(), ui.setTab('mais'), ui.goPage('saude-meds')))}>
@@ -93,7 +98,7 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
               </button>
               <button className={kind === 'ideia' ? 'on' : ''} onClick={() => { setKind('ideia'); ta.current?.focus(); }}><Ico d="M9 18h6M10 21h4M12 3a6 6 0 00-3 11v2h6v-2a6 6 0 00-3-11z" c="#D8A747" /><span>Ideia</span></button>
               <button className={kind === 'pendencia' ? 'on' : ''} onClick={() => { setKind('pendencia'); ta.current?.focus(); }}><Ico d="M5 6h14M5 12h14M5 18h9" c="#8A7BB0" /><span>Pendência</span></button>
-              <button onClick={() => setMode('debt')}><Ico d="M12 4v16M8 8h6a3 3 0 010 6H9a3 3 0 000 6h7" c="#C9844A" /><span>Me devem</span></button>
+              <button onClick={() => setMode('money')}><Ico d="M12 4v16M8 8h6a3 3 0 010 6H9a3 3 0 000 6h7" c="#C9844A" /><span>Dinheiro</span></button>
               <button onClick={() => { ui.close(); ui.open({ type: 'ajuda' }); }}><Ico d="M12 21a9 9 0 110-18 9 9 0 010 18zM12 8v5M12 16v.5" c="#B9566F" /><span>Preciso de ajuda</span></button>
             </div>
           </>
@@ -157,7 +162,43 @@ function MealQuick({ today, onDone }: { today: string; onDone: () => void }) {
   );
 }
 
-/** Quem está me devendo: escolhe a pessoa (ou escreve uma nova) e o quê. */
+/** Dinheiro: Gastei | A receber. Valores e descrições já usados aparecem para tocar. */
+function MoneyQuick({ today, onDone, start }: { today: string; onDone: () => void; start: 'gastei' | 'receber' }) {
+  const [tab, setTab] = useState<'gastei' | 'receber'>(start);
+  return (
+    <>
+      <div className="seg" style={{ marginBottom: 12 }}>
+        <button className={tab === 'gastei' ? 'on' : ''} onClick={() => setTab('gastei')}>Gastei</button>
+        <button className={tab === 'receber' ? 'on' : ''} onClick={() => setTab('receber')}>A receber</button>
+      </div>
+      {tab === 'gastei' ? <SpentQuick today={today} onDone={onDone} /> : <DebtQuick today={today} onDone={onDone} />}
+    </>
+  );
+}
+
+function SpentQuick({ today, onDone }: { today: string; onDone: () => void }) {
+  const ui = useUI();
+  const all = useLiveQuery(() => db.expenses.toArray(), [], []);
+  const freq = new Map<string, number>();
+  for (const e of all) freq.set(e.what, (freq.get(e.what) ?? 0) + 1);
+  const used = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w]) => w);
+  const [what, setWhat] = useState('');
+  const [amount, setAmount] = useState('');
+  const val = Number(amount.replace(',', '.'));
+  return (
+    <>
+      <input type="number" inputMode="decimal" placeholder="Quanto? (R$)" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor gasto" />
+      {used.length > 0 && <div className="chips" style={{ margin: '10px 0 0' }}>{used.map((w) => <button key={w} className={`chip${what === w ? ' on' : ''}`} onClick={() => setWhat(w)}>{w}</button>)}</div>}
+      <input type="text" style={{ marginTop: 8 }} placeholder="Com o quê? (ex.: mercado, uber)" value={what} onChange={(e) => setWhat(e.target.value)} />
+      <button className="btn primary big" style={{ marginTop: 12, width: '100%' }} disabled={!val || Number.isNaN(val) || val <= 0}
+        onClick={() => ui.run(async () => { const u = await addExpense({ amount: val, what: what || 'Outro', date: today }); onDone(); return u; }, `Gasto anotado: R$ ${val.toFixed(2).replace('.', ',')}`)}>
+        Anotar gasto
+      </button>
+    </>
+  );
+}
+
+/** A receber: escolhe a pessoa (ou escreve uma nova) e o motivo. */
 function DebtQuick({ today, onDone }: { today: string; onDone: () => void }) {
   const ui = useUI();
   const all = useLiveQuery(() => db.debts.toArray(), [], []);
@@ -174,10 +215,10 @@ function DebtQuick({ today, onDone }: { today: string; onDone: () => void }) {
         </div>
       )}
       <input type="text" placeholder="Quem? (ex.: Mãe)" value={person} onChange={(e) => setPerson(e.target.value)} />
-      <input type="text" style={{ marginTop: 8 }} placeholder="O quê? (ex.: livro, dinheiro do mercado)" value={text} onChange={(e) => setText(e.target.value)} />
+      <input type="text" style={{ marginTop: 8 }} placeholder="Motivo (opcional, ex.: livro, mercado)" value={text} onChange={(e) => setText(e.target.value)} />
       <input type="number" inputMode="decimal" style={{ marginTop: 8 }} placeholder="Valor em R$ (opcional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <button className="btn primary big" style={{ marginTop: 12, width: '100%' }} disabled={!person.trim() || (!text.trim() && !val)}
-        onClick={() => ui.run(async () => { const u = await addDebt({ person, text: text || 'Dinheiro', amount: val && !Number.isNaN(val) ? val : undefined, date: today }); onDone(); return u; }, `Anotado: ${person.trim()} te deve`)}>
+      <button className="btn primary big" style={{ marginTop: 12, width: '100%' }} disabled={!person.trim()}
+        onClick={() => ui.run(async () => { const u = await addDebt({ person, text: text || 'Dinheiro', amount: val && !Number.isNaN(val) ? val : undefined, date: today }); onDone(); return u; }, `A receber de ${person.trim()}`)}>
         Anotar
       </button>
     </>

@@ -234,7 +234,7 @@ export interface Settings {
   reviewTime: string; // horário da revisão noturna
 }
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Quem está me devendo: um registro por coisa emprestada ou valor. */
 export interface Debt {
@@ -405,3 +405,12 @@ export interface Wish {
   createdAt: number;
 }
 export interface FinMonth { month: string; startFree?: number; scenario?: 'essencial' | 'confortavel' | 'objetivos'; lastReview?: number }
+
+/** Gasto do dia a dia, registrado pelo + (Dinheiro › Gastei). */
+export interface Expense {
+  id: string;
+  date: string;
+  amount: number;
+  what: string;
+  createdAt: number;
+}

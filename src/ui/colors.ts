@@ -2,17 +2,17 @@ import type { Category } from '../core/types';
 
 /** Uma cor por tipo de atividade: as mesmas no relógio, no dia e na semana. */
 export const CAT_COLOR: Record<Category, string> = {
-  autocuidado: '#B8323A',
-  alimentacao: '#DBA13A',
-  estudo: '#3C6E8C',
-  planejamento: '#7A6A8C',
-  trabalho: '#514E49',
-  treino: '#4E7F5E',
-  lazer: '#6F9180',
-  descanso: '#93AC9F',
-  pendencia: '#8F8A82',
-  sono: '#9AA6B8',
-  outro: '#BDB9B0',
+  autocuidado: '#A594C9',
+  alimentacao: '#E0B45A',
+  estudo: '#6C93B8',
+  planejamento: '#6C93B8',
+  trabalho: '#A7ABB3',
+  treino: '#A594C9',
+  lazer: '#86AE92',
+  descanso: '#86AE92',
+  pendencia: '#A7ABB3',
+  sono: '#A7ABB3',
+  outro: '#A7ABB3',
 };
 /** Fundo suave da mesma cor, para blocos na linha do dia. */
 export const CAT_SOFT: Record<Category, string> = {

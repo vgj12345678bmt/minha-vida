@@ -1,5 +1,5 @@
 import { MAIS_ART } from '../art/mais';
-import { DevendoPage } from './areas/Devendo';
+import { DevendoPage, GastosPage } from './areas/Devendo';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, fromMin, longDate, h12, clock12 } from '../../core/dates';
@@ -37,7 +37,8 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
     ['financas', 'Dinheiro', 'Metas, compras, plantões e GO'],
     ['inbox', 'Ideias', 'O que você tirou da cabeça', inbox ? `${inbox} para organizar` : undefined],
     ['pendencias', 'Pendências', 'Coisas para fazer um dia'],
-    ['devendo', 'Quem me deve', 'O que cada pessoa está devendo'],
+    ['gastos', 'Gastos', 'O que você gastou no mês'],
+    ['devendo', 'A receber', 'O que cada pessoa tem para te passar'],
     ['ajustes', 'Ajustes', 'Modelos de dia, frases, cópia de segurança'],
   ];
   return (
@@ -69,6 +70,7 @@ function PageRouter({ page, settings, today }: { page: string; settings: Setting
     case 'inbox': return (<div><PageHead title="Ideias" sub="Ideias, notas e dúvidas que você tirou da cabeça" /><Inbox /></div>);
     case 'pendencias': return (<div><PageHead title="Pendências" sub="Coisas para fazer um dia, sem data marcada" /><Pendencias today={today} /></div>);
     case 'devendo': return <DevendoPage today={today} />;
+    case 'gastos': return <GastosPage today={today} />;
     case 'ajustes': return <AjustesPage settings={settings} today={today} />;
     default: return <div><PageHead title="Página" /><div className="empty">Página não encontrada.</div></div>;
   }

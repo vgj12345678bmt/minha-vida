@@ -20,14 +20,13 @@ await step('onboarding', async () => {
   await page.getByPlaceholder('08:00, 20:00').fill('08:00');
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Levantei' }).waitFor();
-  await page.getByText('Estar pronto não é').waitFor();
+  await page.locator('.jar').waitFor();
 });
 await page.screenshot({ path: `${shots}/0-acordei.png` });
 await step('Levantei leva ao banho', async () => {
   await page.getByRole('button', { name: 'Levantei' }).click();
   await page.getByText(/Acordou às \d{1,2}:\d\d/).waitFor();
-  await page.locator('.nowcard h2', { hasText: 'Banho da manhã' }).waitFor();
-  await page.getByText('Próximo degrau').waitFor();
+  await page.locator('.layer.cur', { hasText: 'Banho da manhã' }).waitFor();
 });
 await page.screenshot({ path: `${shots}/1-hoje.png` });
 await step('Ver o dia inteiro: remédio e água', async () => {
@@ -45,12 +44,13 @@ await step('Ver o dia inteiro: remédio e água', async () => {
 await page.screenshot({ path: `${shots}/1-hoje.png` });
 await step('Comecei por engano: Desfazer no aviso', async () => {
   await page.getByRole('button', { name: 'Comecei' }).first().click();
-  await page.getByText('Fazendo agora').first().waitFor();
+  await page.getByRole('button', { name: 'Terminei' }).waitFor();
   await page.getByRole('button', { name: 'Desfazer' }).click();
   await page.getByRole('button', { name: 'Comecei' }).first().waitFor();
 });
 await step('Comecei vira Fazendo agora', async () => {
   await page.getByRole('button', { name: 'Comecei' }).first().click();
+  await page.getByRole('button', { name: 'Tela de foco' }).click();
   await page.getByText('Fazendo agora').first().waitFor();
 });
 await page.clock.runFor(5 * 60 * 1000);
@@ -92,15 +92,15 @@ await step('Recomeçar meu dia às 16h', async () => {
 });
 await page.screenshot({ path: `${shots}/3-recomecar.png` });
 await step('Mudar horário: atalho +30 min, sem ir para a agenda', async () => {
-  await page.locator('.nowcard').getByRole('button', { name: 'Mudar horário' }).click();
+  await page.locator('.jarfoot').getByRole('button', { name: 'Mudar horário' }).click();
   await page.getByText('Quando você quer fazer isso?').waitFor();
   await page.getByRole('button', { name: /^\+30 min/ }).click();
   await page.getByRole('button', { name: /^Mudar para \d{1,2}:\d\d$/ }).click();
-  await page.locator('.nowcard').waitFor();
+  await page.locator('.jar').waitFor();
 });
 await step('Já fiz', async () => {
   await page.waitForTimeout(300);
-  await page.locator('.nowcard').getByRole('button', { name: /^(Já fiz|Feito)$/ }).last().click();
+  await page.locator('.jarfoot').getByRole('button', { name: /^(Já fiz|Feito)$/ }).last().click();
   await page.locator('.toast', { hasText: /Registrado como feito|Feito:/ }).waitFor();
 });
 await step('Semana: linha do dia, Estou atrasada, compromisso com cadeado', async () => {
@@ -127,7 +127,7 @@ await step('Revisão noturna', async () => {
   await page.clock.setFixedTime(new Date('2026-12-21T21:40:00-04:00'));
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.reload();
-  await page.locator('.nowcard').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
+  await page.locator('.jarfoot').getByRole('button', { name: 'Vou dormir' }).first().waitFor();
   await page.getByText('Seu amanhã já está pronto').click();
   await page.getByText('Seu dia já está organizado.').waitFor();
   await page.screenshot({ path: `${shots}/4-revisao.png`, fullPage: true });
@@ -258,7 +258,7 @@ await step('layout de Mac', async () => {
   await p2.getByText('Que horas você quer acordar?').waitFor();
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByRole('button', { name: 'Levantei' }).click();
-  await p2.locator('.nowcard h2').first().waitFor();
+  await p2.locator('.jar').first().waitFor();
   await p2.screenshot({ path: `${shots}/mac-hoje.png` });
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Reorganizar este dia' }).click();

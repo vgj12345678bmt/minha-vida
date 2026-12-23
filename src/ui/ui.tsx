@@ -127,7 +127,7 @@ export function UIProvider({ children, tab, setTab, page, setPage }: { children:
 }
 
 /** Subtítulo que uma tela pode escolher (ex.: Semana manda o intervalo de datas). */
-export function setMastheadSub(key: string, sub: string) {
-  window.dispatchEvent(new CustomEvent('mv:sub', { detail: { key, sub } }));
+export function setMastheadSub(key: string, sub: string, title?: string) {
+  window.dispatchEvent(new CustomEvent('mv:sub', { detail: { key, sub, title } }));
 }
 

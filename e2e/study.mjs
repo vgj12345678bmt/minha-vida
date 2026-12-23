@@ -121,7 +121,7 @@ async function run(name, ctxOpts, time) {
   await step('mapa das metas em Objetivos', async () => {
     await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
     await page.locator('.goallist').getByText('Meta de estudo').first().waitFor();
-    await page.locator('.goallist').getByText(/temas$/).first().waitFor();
+    await page.locator('.goallist').getByText(/temas/).first().waitFor();
     await page.locator('.goalscene').waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-mapa.png`, fullPage: true });

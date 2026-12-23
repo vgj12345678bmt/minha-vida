@@ -3,7 +3,7 @@ import { StudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayWord, formatMinutes, parseYmd, weekdayName } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
-import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, type StudyItem } from '../../../core/study';
+import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, paceFinish, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
@@ -121,6 +121,10 @@ export function EstudosPlano({ today }: { today: string }) {
   const mon = mondayOf(today);
   const inRange = (a: string, z: string) => study.filter((i) => i.date >= a && i.date <= z);
   const cnt = (l: StudyItem[]) => [l.filter((i) => !isOpen(i)).length, l.length] as const;
+  const todayList = itemsOn(items, today).filter(isStudy);
+  const todayDone = todayList.filter((i) => !isOpen(i)).length;
+  const todayOpen = todayList.length - todayDone;
+  const fin = paceFinish(study, today);
   const counts: [string, number, number][] = [
     ['Hoje', ...cnt(itemsOn(items, today).filter(isStudy))],
     ['Semana', ...cnt(inRange(mon, addDays(mon, 6)))],
@@ -128,25 +132,22 @@ export function EstudosPlano({ today }: { today: string }) {
   ];
   return (
     <div className="stack">
-      <section className="studyfront">
-        <div className="sf-main"><StudyCard date={today} /></div>
-        <div className="sf-count">
-          {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
+      <div className="card studyfront">
+        <div className="sf-top">
+          <div className="minijar" aria-hidden="true">
+            {todayOpen > 0 && <i className="mj-now">agora</i>}
+            {Array.from({ length: Math.min(todayDone, 6) }).map((_, k) => <i key={k} className="mj-done">✓</i>)}
+          </div>
+          <div className="sf-main"><StudyCard date={today} /></div>
         </div>
-      </section>
-      <div className="card courses">
-        <div className="newshead"><h2>Meus cursos</h2><button className="link" onClick={() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' })}>Ver todos</button></div>
-        {books.map((b, i) => {
-          const pc = progressOf(b.list).pct;
-          const c = BOOK[i % BOOK.length];
-          return (
-            <button key={b.key} className="courserow" aria-label={`${b.name}: ${pc}% feito`} onClick={() => { setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
-              <span className="cn">{b.name}</span>
-              <span className="cb" style={{ background: `color-mix(in srgb, ${c} 16%, #fff)` }}><i style={{ width: `${pc}%`, background: c }} /></span>
-              <b>{pc}%</b>
-            </button>
-          );
-        })}
+      </div>
+      <div className="sf-count">
+        {counts.slice(1).map(([l, d, t]) => <div key={l} className="card"><span>{l}</span><b>{d} de {t}</b></div>)}
+      </div>
+      <p className="pace">{fin ? <>Nesse ritmo, você termina em <b>{fmt(fin)}</b>{fin > meta.deadline ? <> (o prazo é {fmt(meta.deadline)})</> : null}.</> : 'Ainda não há histórico suficiente para estimar quando você termina. Depois de alguns dias marcando, a data aparece aqui.'}</p>
+      <div className="card">
+        <div className="newshead"><h2>Minha estante</h2><button className="link" onClick={() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' })}>Ver todos</button></div>
+        <Bookshelf books={books.map((b) => ({ key: b.key, name: b.name, pct: progressOf(b.list).pct }))} onOpen={(k) => { const b = books.find((x) => x.key === k)!; setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }} />
       </div>
       <div className="card">
         <div className="studyhead">

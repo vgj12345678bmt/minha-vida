@@ -78,8 +78,9 @@ export function SideDrawer({ today }: { today: string }) {
     ], pages: ['alimentacao', 'saude', 'saude-meds', 'autocuidado', 'treino-run'] },
     { key: 'grp:dinheiro', label: 'Dinheiro', kids: [
       ['Resumo', page('financas')],
-      ['Quem me deve', page('devendo')],
-    ], pages: ['financas', 'devendo'] },
+      ['Gastos', page('gastos')],
+      ['A receber', page('devendo')],
+    ], pages: ['financas', 'devendo', 'gastos'] },
     { key: 'page:inbox', label: 'Ideias', go: page('inbox'), kids: [] },
     { key: 'page:ajustes', label: 'Ajustes', go: page('ajustes'), kids: [
       ['Minhas frases', adj('frases')],

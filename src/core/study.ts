@@ -364,3 +364,17 @@ export function progressText(items: StudyItem[], meta: StudyMeta, today: string)
     ...rows,
   ].join('\n');
 }
+
+/** Data de chegada no ritmo real dos últimos 14 dias. Sem histórico suficiente, devolve undefined. */
+export function paceFinish(list: StudyItem[], today: string, now = Date.now()): string | undefined {
+  const since = now - 14 * 86400_000;
+  const recent = list.filter((i) => i.doneAt && i.doneAt >= since);
+  const days = new Set(recent.map((i) => new Date(i.doneAt!).toDateString()));
+  if (recent.length < 3 || days.size < 2) return undefined;
+  const perDay = recent.length / 14;
+  const left = list.filter(isOpen).length;
+  if (!left) return today;
+  const d = new Date(`${today}T12:00:00`);
+  d.setDate(d.getDate() + Math.ceil(left / perDay));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

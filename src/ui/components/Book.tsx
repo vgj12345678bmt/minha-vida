@@ -48,16 +48,16 @@ export function DayClock({ now, plan, dayStartHour, size = 96 }: { now: number; 
   void dayStartHour;
   return (
     <svg className="dayclock" width={size} height={size} viewBox="0 0 240 240" role="img" aria-label={`Relógio do dia, ${hh}. O rosa mostra o tempo que já passou desde as ${start === 360 ? '6 da manhã' : '6 da tarde'}.`}>
-      <circle cx={C} cy={C} r={114} fill="#fff" stroke="#1E1D1B" strokeWidth={4} />
-      {nowIn > 1 && <path d={`M${C} ${C}L${C},${C - 92}${arcPath(0, nowIn, 92).replace(/^M[^A]+/, '')}z`} fill="#F2D9DA" />}
-      <circle cx={C} cy={C} r={102} fill="none" stroke="#E4E2DD" strokeWidth={20} />
-      {nowIn > 1 && <path d={arcPath(0, nowIn, 102)} fill="none" stroke="#F2D9DA" strokeWidth={20} />}
+      <circle cx={C} cy={C} r={114} fill="#fff" stroke="#E6EAED" strokeWidth={4} />
+      {nowIn > 1 && <path d={`M${C} ${C}L${C},${C - 92}${arcPath(0, nowIn, 92).replace(/^M[^A]+/, '')}z`} fill="#F9DEE4" />}
+      <circle cx={C} cy={C} r={102} fill="none" stroke="#E6EAED" strokeWidth={20} />
+      {nowIn > 1 && <path d={arcPath(0, nowIn, 102)} fill="none" stroke="#F9DEE4" strokeWidth={20} />}
       {arcs.map(({ b, a1, a2 }) => (
         <path key={b.id} d={arcPath(a1 + 1, a2 - 1, 102)} fill="none" stroke={CAT_COLOR[b.category]} strokeWidth={20} />
       ))}
-      <path d={`M${hx1.toFixed(1)} ${hy1.toFixed(1)}L${hx2.toFixed(1)} ${hy2.toFixed(1)}`} stroke="#1E1D1B" strokeWidth={6} strokeLinecap="round" />
-      <circle cx={hx2} cy={hy2} r={7} fill="#1E1D1B" />
-      <text x={C} y={C + 19} fontFamily="Source Serif 4, Georgia, serif" fontSize={hh.length > 4 ? 50 : 56} fontWeight={600} fill="#1E1D1B" textAnchor="middle" style={{ fontVariantNumeric: 'lining-nums' }}>{hh}</text>
+      <path d={`M${hx1.toFixed(1)} ${hy1.toFixed(1)}L${hx2.toFixed(1)} ${hy2.toFixed(1)}`} stroke="#C4627A" strokeWidth={6} strokeLinecap="round" />
+      <circle cx={hx2} cy={hy2} r={7} fill="#C4627A" />
+      <text x={C} y={C + 19} fontFamily="Figtree, system-ui, sans-serif" fontSize={hh.length > 4 ? 50 : 56} fontWeight={600} fill="#22303A" textAnchor="middle" style={{ fontVariantNumeric: 'lining-nums' }}>{hh}</text>
     </svg>
   );
 }

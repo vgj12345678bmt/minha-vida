@@ -99,9 +99,9 @@ async function run(label, opts) {
   await scan(page, `${label} + refeição`);
   await page.locator('.topsheet').getByRole('button', { name: 'Voltar', exact: true }).click();
   await page.locator('.topsheet').getByRole('button', { name: 'Fechar', exact: true }).click();
-  for (const pg of ['Pendências', 'Quem me deve']) {
+  for (const pg of ['Pendências', 'A receber', 'Gastos']) {
     await page.getByRole('button', { name: 'Abrir o menu' }).click();
-    if (pg === 'Quem me deve') await page.getByRole('button', { name: 'Abrir Dinheiro', exact: true }).click();
+    if (pg !== 'Pendências') { const ab = page.getByRole('button', { name: 'Abrir Dinheiro', exact: true }); if (await ab.count()) await ab.click(); }
     await page.locator('.drawer').getByRole('button', { name: new RegExp(pg) }).first().click();
     await scan(page, `${label} ${pg}`);
     await openAndScan(page, `${label} ${pg}`, [/^\+ /, 'Novo']);
