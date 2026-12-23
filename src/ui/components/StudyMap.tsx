@@ -99,7 +99,7 @@ export function StudyGoalsMap({ today }: { today: string }) {
               );
             })}
           </div>
-          {nextRz && <p className="meta" style={{ marginBottom: 0 }}>Próximo: {nextRz.id} · {taskTitle(nextRz)}</p>}
+          {nextRz && <p className="meta" style={{ marginBottom: 0 }}>Próximo: {taskTitle(nextRz)}</p>}
         </div>
       )}
     </div>

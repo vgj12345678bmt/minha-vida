@@ -85,8 +85,8 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                               {b.status === 'done' && <IconCheck />}</button>} />
                         ))}
                         {!visibleBlocks(p).some((b) => b.category !== 'sono') && <p className="empty">Dia livre.</p>}
+                        {d >= today && <button className="btn soft montarbtn" onClick={() => ui.open({ type: 'montar', date: d })}>{d === today ? 'Montar hoje' : d === addDays(today, 1) ? 'Montar amanhã' : 'Montar este dia'}</button>}
                         <div className="quietrow" style={{ justifyContent: 'flex-start', gap: 4 + 'px 22px' }}>
-                          <button className="link" onClick={() => ui.open({ type: 'montar', date: d })}>Montar este dia</button>
                           <button className="link" onClick={() => setEditing(d)}>Reorganizar este dia</button>
                           {d >= today && <button className="link" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
                         </div>

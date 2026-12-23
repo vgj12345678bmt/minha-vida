@@ -77,7 +77,7 @@ export function StudyCard({ date, compact, onlyBehind }: { date: string; compact
             <span className="meta">{open.length} de {day.length} · {formatMinutes(loadOf(items, date))}</span>
           </div>
           <button className="studytitle" onClick={() => setDetail(t)}>
-            <span className="meta">{t.id} · {kindLabel(t)}</span>
+            <span className="meta">{t.kind === 'aula' ? 'Aula' : kindLabel(t)}</span>
             <h2>{taskTitle(t)}</h2>
           </button>
           <p>
@@ -96,7 +96,7 @@ export function StudyCard({ date, compact, onlyBehind }: { date: string; compact
           {waiting && (
             <button className="card soft tap waitbox" onClick={() => setDetail(waiting)}>
               <span className="label">Enquanto o Codex trabalha</span>
-              <div className="ttl">{waiting.id} · {taskTitle(waiting)}</div>
+              <div className="ttl">{taskTitle(waiting)}</div>
               <div className="meta">{formatMinutes(leftMin(waiting))}</div>
             </button>
           )}
@@ -153,7 +153,7 @@ export function StudyList({ items, onOpen, date, showDate, plain }: { items: Stu
               <button className="grow studyrow" onClick={() => onOpen(i)}>
                 <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{taskTitle(i)}</span>
                 <span className="meta">
-                  {i.id} · {formatMinutes(leftMin(i) || i.minutes)}
+                  {formatMinutes(leftMin(i) || i.minutes)}
                   {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}
                   {i.status === 'parcial' ? ' · parcial' : ''}
                   {showDate ? ` · ${dayWord(i.date, date)}` : ''}
@@ -175,7 +175,7 @@ export function StopSheet({ item, onClose }: { item: StudyItem; onClose: () => v
   const [left, setLeft] = useState(item.minutesLeft ?? Math.max(5, Math.round(leftMin(item) / 2 / 5) * 5));
   return (
     <Sheet onClose={onClose} title="Parei aqui">
-      <p className="meta">{item.id} · {taskTitle(item)}</p>
+      <p className="meta">{taskTitle(item)}</p>
       <span className="label">Onde parei</span>
       <div className="chips" style={{ margin: '6px 0 8px' }}>
         {STEPS.map((s) => <button key={s} className={`chip${where === s ? ' on' : ''}`} onClick={() => setWhere(s)}>{s}</button>)}
@@ -221,7 +221,7 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       {rel.length > 0 && (
         <>
           <span className="label studylabel">Também visto em</span>
-          {rel.map((r) => <p key={r.id} className="meta">{r.id} · {taskTitle(r.it!)} ({r.kind}{r.it!.status === 'feito' ? ', já feito' : ''})</p>)}
+          {rel.map((r) => <p key={r.id} className="meta">{taskTitle(r.it!)} ({r.kind}{r.it!.status === 'feito' ? ', já feito' : ''})</p>)}
         </>
       )}
       <span className="label studylabel">Data</span>
@@ -291,17 +291,22 @@ export function RestartStudyCard() {
 }
 
 /** Dentro do pote: detalhes da aula que é a atividade de agora (sem repetir o cartão). */
-export function StudyNow({ id, date }: { id: string; date: string }) {
+export function StudyNow({ id, date, compact }: { id: string; date: string; compact?: boolean }) {
   const { items } = useStudy();
   const [stop, setStop] = useState<StudyItem | null>(null);
   const [detail, setDetail] = useState(false);
   const t = items.find((i) => i.id === id);
   if (!t) return null;
+  if (compact) return (
+    <>
+      <button className="link" onClick={() => setDetail(true)}>Ver a aula</button>
+      {detail && <StudySheet item={t} all={items} date={date} onClose={() => setDetail(false)} />}
+    </>
+  );
+  const meta = [t.status === 'parcial' ? `Retomar de: ${t.stoppedAt ?? 'onde parou'}` : '', t.kind !== 'projeto' && t.pergunta ? t.pergunta : ''].filter(Boolean).join(' · ');
   return (
     <div className="studynow">
-      <p className="meta" style={{ margin: '0 0 4px' }}>
-        {t.id} · {kindLabel(t)}{t.status === 'parcial' ? ` · retomar de: ${t.stoppedAt ?? 'onde parou'}` : ''}{t.kind !== 'projeto' && t.pergunta ? ` · ${t.pergunta}` : ''}
-      </p>
+      {meta && <p className="studyq">{meta}</p>}
       <Subtasks item={t} />
       <div className="linkrow" style={{ justifyContent: 'center' }}>
         <button className="link" onClick={() => setStop(t)}>Parei aqui</button>

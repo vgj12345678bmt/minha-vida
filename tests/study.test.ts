@@ -181,3 +181,34 @@ describe('nomes e passos das tarefas do projeto', () => {
     expect(nextTask(all, '2030-01-01')!.id).toBe('V02');
   });
 });
+
+import { blockedByCourseOrder, enforceCourseOrder } from '../src/core/study';
+describe('ordem dos cursos', () => {
+  const mk = (id: string, seq: number, date: string, status: 'pendente' | 'feito' = 'pendente', skippedOn?: string) =>
+    ({ id, title: `T${seq}`, minutes: 25, kind: 'aula', priority: 'essencial', course: 'C', seq, order: seq, originalDate: date, date, status, skippedOn }) as never;
+  it('aula 3 nunca fica antes da 1 e da 2 pendentes', () => {
+    const items = [mk('a1', 1, '2026-12-24'), mk('a2', 2, '2026-12-24'), mk('a3', 3, '2026-12-23')];
+    const ch = enforceCourseOrder(items) as { id: string; date: string }[];
+    const d = Object.fromEntries(ch.map((i) => [i.id, i.date]));
+    expect(d.a1).toBe('2026-12-23');
+    expect(d.a3).toBe('2026-12-24');
+  });
+  it('se a anterior ficou para depois, a seguinte não aparece hoje', () => {
+    const items = [mk('a1', 1, '2026-12-23', 'feito'), mk('a2', 2, '2026-12-23', 'pendente', '2026-12-23'), mk('a3', 3, '2026-12-23')];
+    expect([...blockedByCourseOrder(items, '2026-12-23')]).toEqual(['a3']);
+  });
+});
+describe('ordem dos cursos com aulas atrasadas', () => {
+  const mk = (id: string, seq: number, date: string) =>
+    ({ id, title: `T${seq}`, minutes: 25, kind: 'aula', priority: 'essencial', course: 'C', seq, order: seq, originalDate: date, date, status: 'pendente' }) as never;
+  it('a aula atrasada mais antiga pega o lugar de hoje; a seguinte vai para trás', () => {
+    const items = [mk('a1', 1, '2026-12-22'), mk('a2', 2, '2026-12-23'), mk('a3', 3, '2026-12-24')];
+    const d = Object.fromEntries((enforceCourseOrder(items, '2026-12-23') as { id: string; date: string }[]).map((i) => [i.id, i.date]));
+    expect(d.a1).toBe('2026-12-23');
+    expect(d.a2).toBe('2026-12-24');
+    expect(d.a3).toBe('2026-12-22');
+    // e a aula 3 (atrasada) fica bloqueada até a 2 ser feita
+    const after = items.map((i: { id: string }) => ({ ...(i as object), ...(d[i.id] ? { date: d[i.id] } : {}) })) as never[];
+    expect([...blockedByCourseOrder(after, '2026-12-23')]).toEqual(['a3']);
+  });
+});
