@@ -1,6 +1,7 @@
 import { lowerFirst } from '../../core/text';
 import { FaltaCompletar } from '../components/FaltaCompletar';
-import { RestartStudyCard, StudyCard } from '../components/Study';
+import { EnrolandoSheet, readSeen, writeSeen } from '../components/Enrolando';
+import { RestartStudyCard, StudyCard, StudyNow } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
@@ -34,6 +35,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
   const [reg, setReg] = useState<number | null>(null);
+  const [seenKey, setSeenKey] = useState<string | null>(readSeen);
   useEffect(() => {
     const f = () => setShowDay(true);
     window.addEventListener('mv:open-day', f);
@@ -99,6 +101,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const cur = jar.current;
   const curB = cur?.block;
   const runLeft = cur?.running ? cur.remaining * 60000 : undefined;
+  const promptKey = needsWake || !curB ? null : jar.overrunMs >= 5 * 60000 ? `over:${date}:${curB.id}` : jar.enrolandoMs >= 10 * 60000 && jar.enrolandoMs <= 90 * 60000 ? `en:${jar.enrolandoSince}` : null;
+  const prompt = { open: !!promptKey && promptKey !== seenKey, dismiss: () => { if (promptKey) { writeSeen(promptKey); setSeenKey(promptKey); } } };
   void next; void free; void first;
   const jarTitle = jar.free >= 0 ? `Sobram ${jdur(jar.free).replace(' min', ' min')}` : 'Já não cabe tudo hoje';
   setTimeout(() => setMastheadSub('hoje', `${wd}, ${d.getDate()} · página ${doy}`, jarTitle), 0);
@@ -113,9 +117,14 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       {fixedFact && <p className="jarfact">{fixedFact}</p>}
       {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />O que passou da borda pode ficar para outro dia. <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
       <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />
+      {prompt.open && curB && (
+        <EnrolandoSheet curTitle={curB.title} overrun={jar.overrunMs >= 5 * 60000} onClose={prompt.dismiss}
+          onBack={() => { prompt.dismiss(); if (cur?.running) setReg(curB.duration); else if (curB.timed || curB.duration >= 10) start(curB); else ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }} />
+      )}
       {!needsWake && curB && (
         <div className="jarfoot">
           <p>{cur.running ? 'Em andamento' : curB.firstStep ? `Comece por: ${lowerFirst(curB.firstStep)}` : `Agora: ${curB.title}`}</p>
+          {curB.studyId && <StudyNow id={curB.studyId} date={date} />}
           <div className="jarbtns">
             {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
             {cur.running
@@ -163,10 +172,10 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
 
   const side = (
     <>
-      {!needsWake && f.missed.length > 0 && <RetomarCard date={date} missed={f.missed} />}
+      {!needsWake && f.missed.length > 0 && !curB && <RetomarCard date={date} missed={f.missed} />}
 
       <RestartStudyCard />
-      {!needsWake && f.kind !== 'night' && <StudyCard date={date} />}
+      {!needsWake && f.kind !== 'night' && <StudyCard date={date} onlyBehind={plan.blocks.some((b) => !!b.studyId)} />}
 
 
       {backupOld && usedFor3Days && (

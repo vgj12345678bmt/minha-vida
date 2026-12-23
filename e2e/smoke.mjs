@@ -5,6 +5,7 @@ const shots = process.env.SHOTS ?? '/tmp/shots';
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
 const page = await ctx.newPage();
+await page.addLocatorHandler(page.getByRole('dialog', { name: 'O que você está fazendo?' }), async () => { await page.getByRole('dialog', { name: 'O que você está fazendo?' }).getByRole('button', { name: 'Fechar' }).first().click(); });
 page.setDefaultTimeout(Number(process.env.TMO ?? 8000));
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
@@ -263,6 +264,7 @@ await step('layout de Mac', async () => {
   const mac = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
   const p2 = await mac.newPage();
   await p2.clock.install({ time: new Date('2026-12-21T09:05:00-04:00') });
+  await p2.addLocatorHandler(p2.getByRole('dialog', { name: 'O que você está fazendo?' }), async () => { await p2.getByRole('dialog', { name: 'O que você está fazendo?' }).getByRole('button', { name: 'Fechar' }).first().click(); });
   await p2.goto(URL);
   await p2.getByText('Que horas você quer acordar?').waitFor();
   await p2.getByRole('button', { name: 'Começar' }).click();

@@ -63,3 +63,11 @@ describe('passou do previsto e tempo de atraso', () => {
     expect(Math.round(j.atrasoMs / 60000)).toBe(20);
   });
 });
+
+describe('atraso guarda o Enrolando que já passou', () => {
+  it('começar 12 min depois do previsto continua contando no atraso', () => {
+    const ev = [{ id: '1', ts: at('09:12'), date: '2026-12-22', type: 'start' as const, blockId: 'banho' }];
+    const j = computeJar({ plan: plan([blk('banho', '09:00', 25, { status: 'active' })]), events: ev, doses: [], now: at('09:20'), sleepTime: '23:00', dayStartHour: 4 });
+    expect(Math.round(j.atrasoMs / 60000)).toBe(12);
+  });
+});

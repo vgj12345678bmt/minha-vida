@@ -35,7 +35,7 @@ function useDone() {
 }
 
 /** Cartão da tela Hoje. Só aparece se o plano foi importado. */
-export function StudyCard({ date, compact }: { date: string; compact?: boolean }) {
+export function StudyCard({ date, compact, onlyBehind }: { date: string; compact?: boolean; onlyBehind?: boolean }) {
   const ui = useUI();
   const { items, meta } = useStudy();
   const [stop, setStop] = useState<StudyItem | null>(null);
@@ -68,7 +68,7 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
         </div>
       )}
 
-      {holiday ? (
+      {onlyBehind ? null : holiday ? (
         <div className="card soft"><span className="label">Estudos</span><div className="ttl">{holiday}: dia livre</div></div>
       ) : t ? (
         <div className={`focus studyfocus${compact ? ' compact' : ''}`}>
@@ -110,7 +110,7 @@ export function StudyCard({ date, compact }: { date: string; compact?: boolean }
         <div className="card soft"><span className="label">Estudos</span><div className="ttl">Tudo de hoje marcado como feito.</div></div>
       ) : null}
 
-      {!holiday && day.length > 1 && (
+      {!onlyBehind && !holiday && day.length > 1 && (
         <div className="after">
           <button className="link" onClick={() => setShowAll(!showAll)}>{showAll ? 'Recolher o resto do dia' : `Ver o resto do dia (${open.length > 0 ? open.length - (t ? 1 : 0) : 0} pendentes)`}</button>
           {showAll && (
@@ -286,6 +286,29 @@ export function RestartStudyCard() {
         {first < today && <button className="btn primary grow" onClick={() => ui.run(() => S.restartStudyPlan(today), `Plano recomeça hoje, ${dm(today)}`)}>A partir de hoje ({dm(today)})</button>}
         <button className={`btn grow${first < today ? '' : ' primary'}`} onClick={() => ui.run(() => S.restartStudyPlan(tomorrow), `Plano recomeça em ${dm(tomorrow)}`)}>A partir de {dm(tomorrow)}</button>
       </div>
+    </div>
+  );
+}
+
+/** Dentro do pote: detalhes da aula que é a atividade de agora (sem repetir o cartão). */
+export function StudyNow({ id, date }: { id: string; date: string }) {
+  const { items } = useStudy();
+  const [stop, setStop] = useState<StudyItem | null>(null);
+  const [detail, setDetail] = useState(false);
+  const t = items.find((i) => i.id === id);
+  if (!t) return null;
+  return (
+    <div className="studynow">
+      <p className="meta" style={{ margin: '0 0 4px' }}>
+        {t.id} · {kindLabel(t)}{t.status === 'parcial' ? ` · retomar de: ${t.stoppedAt ?? 'onde parou'}` : ''}{t.kind !== 'projeto' && t.pergunta ? ` · ${t.pergunta}` : ''}
+      </p>
+      <Subtasks item={t} />
+      <div className="linkrow" style={{ justifyContent: 'center' }}>
+        <button className="link" onClick={() => setStop(t)}>Parei aqui</button>
+        <button className="link" onClick={() => setDetail(true)}>Ver a aula</button>
+      </div>
+      {stop && <StopSheet item={stop} onClose={() => setStop(null)} />}
+      {detail && <StudySheet item={t} all={items} date={date} onClose={() => setDetail(false)} />}
     </div>
   );
 }

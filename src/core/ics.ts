@@ -34,7 +34,7 @@ export function buildIcs(plan: DayPlan, wakeTime: string | undefined, dayStartHo
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FAROL//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   const now = new Date();
   const dtstamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
-  const add = (uid: string, title: string, startMin: number, dur: number, early = 0, note?: string) => {
+  const add = (uid: string, title: string, startMin: number, dur: number, early = 0, note?: string, endNote?: string) => {
     const dur2 = Math.max(5, dur);
     // minutos além de 24h caem no dia seguinte do calendário
     const dateFor = (m: number) => (m >= 1440 ? addDays(plan.date, 1) : plan.date);
@@ -51,13 +51,14 @@ export function buildIcs(plan: DayPlan, wakeTime: string | undefined, dayStartHo
       `DESCRIPTION:${esc(note ?? title)}`,
       early ? `TRIGGER:-PT${early}M` : 'TRIGGER:PT0M',
       'END:VALARM',
+      ...(endNote ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(endNote)}`, 'TRIGGER;RELATED=END:PT0M', 'END:VALARM'] : []),
       'END:VEVENT',
     );
   };
   if (wakeTime) add(`${plan.date}-acordar`, 'Acordar · abrir o Farol', dayMin(wakeTime, dayStartHour), 5);
   for (const b of alarmBlocks(plan)) {
     const t = neutralTitle(b);
-    add(`${plan.date}-${b.sourceBlockId ?? b.id}`, t, dayMin(b.start, dayStartHour), b.duration, before, `Daqui a ${before} min: ${t}`);
+    add(`${plan.date}-${b.sourceBlockId ?? b.id}`, t, dayMin(b.start, dayStartHour), b.duration, before, `Daqui a ${before} min: ${t}`, b.duration >= 15 ? `Era para terminar ${t} agora. O que você está fazendo?` : undefined);
   }
   const sleep = plan.blocks.find((b) => b.category === 'sono');
   if (sleep && sleepPrep > 0) {

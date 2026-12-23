@@ -22,8 +22,14 @@ export async function shareFile(blob: Blob, name: string, title: string): Promis
 }
 
 /** Abre um arquivo .ics: no iPhone, o Safari mostra "Adicionar ao Calendário". */
-export function openCalendarFile(ics: string, name: string) {
+export async function openCalendarFile(ics: string, name: string) {
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  // No app instalado no iPhone, baixar não abre o Calendário: usa o menu Compartilhar.
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone;
+  const file = new File([blob], name, { type: 'text/calendar' });
+  if (standalone && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Avisos do Farol' }); return; } catch { /* cancelou: cai no download */ }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

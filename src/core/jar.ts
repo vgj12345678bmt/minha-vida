@@ -115,7 +115,18 @@ export function computeJar(opts: {
     const timed = events.some((e) => e.date === date && e.blockId === b.id && e.type === 'start' && !e.undone);
     if (timed) doneOver += Math.max(0, workedMs(events, date, b.id, now) - b.duration * 60000);
   }
-  const atrasoMs = enrolandoMs + overrunMs + doneOver;
+  // Enrolando que já passou: quanto cada atividade começou depois do previsto (e do fim da anterior)
+  let pastEnrolando = 0;
+  const base0 = new Date(`${date}T00:00:00`).getTime();
+  const finishes = events.filter((e) => e.date === date && e.type === 'finish' && !e.undone).map((e) => e.ts);
+  for (const b of blocks.filter((x) => x.status !== 'planned')) {
+    const st = events.filter((e) => e.date === date && e.blockId === b.id && e.type === 'start' && !e.undone).reduce((m, e) => Math.min(m, e.ts), Infinity);
+    if (!Number.isFinite(st)) continue;
+    const prev = finishes.filter((f) => f <= st).reduce((m, f) => Math.max(m, f), 0);
+    const z = Math.max(base0 + dayMin(b.start, ds) * 60000, prev, wakeTs);
+    if (st > z) pastEnrolando += st - z;
+  }
+  const atrasoMs = enrolandoMs + pastEnrolando + overrunMs + doneOver;
   const cur = layers[0] === current ? current : undefined;
   const rest = layers.filter((l) => l !== cur).sort((a, b) => a.begin - b.begin);
   return { layers: cur ? [cur, ...rest] : rest, current: cur, doneCount, enrolandoMs, enrolandoSince, overrunMs, atrasoMs, free, finishAt: t, sleepAt, nowMin };

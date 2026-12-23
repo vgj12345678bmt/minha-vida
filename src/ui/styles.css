@@ -977,3 +977,4 @@ input, select, textarea { background: #fff; border: 1.5px solid var(--edge); bor
 .regtime .rtval { font-size: 26px; font-weight: 700; text-align: center; margin: 4px 0 10px; }
 .regtime .rtbtns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
 .regtime .rtbtns button { min-height: 44px; border-radius: 12px; border: 1px solid var(--edge, #e3e0d8); background: #fff; font-weight: 600; font-size: 16px; color: var(--ink); }
+.studynow { margin: 0 0 10px; text-align: left; }
