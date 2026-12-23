@@ -1,13 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DCEBF3"/><stop offset="1" stop-color="#F6E3E8"/></linearGradient>
-    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8DBF9E"/><stop offset="1" stop-color="#5E9A74"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C4A63"/><stop offset="0.62" stop-color="#C98A93"/><stop offset="1" stop-color="#F3C9A8"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6E93AE"/><stop offset="1" stop-color="#3F6684"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFF3C4" stop-opacity="0.95"/><stop offset="1" stop-color="#FFF3C4" stop-opacity="0"/></radialGradient>
   </defs>
   <rect width="512" height="512" fill="url(#sky)"/>
-  <circle cx="390" cy="118" r="42" fill="#F9DEE4"/>
-  <path d="M-20 512 L-20 390 C 90 330, 170 200, 262 168 C 350 200, 430 320, 540 372 L 540 512 Z" fill="url(#hill)"/>
-  <path d="M-20 512 L-20 440 C 120 410, 260 420, 540 450 L540 512 Z" fill="#4E8763"/>
-  <path d="M120 470 C 170 420, 150 380, 205 330 C 240 296, 228 250, 262 180" fill="none" stroke="#F4EEDC" stroke-width="16" stroke-linecap="round" stroke-dasharray="2 30"/>
-  <line x1="262" y1="172" x2="262" y2="70" stroke="#2C3E48" stroke-width="10" stroke-linecap="round"/>
-  <path d="M266 74 L346 96 L266 122 Z" fill="#C4627A"/>
+  <path d="M360 128 L60 70 L60 186 Z" fill="#FFF3C4" opacity="0.35"/>
+  <circle cx="360" cy="128" r="70" fill="url(#glow)"/>
+  <rect y="300" width="512" height="212" fill="url(#sea)"/>
+  <path d="M250 312 C 300 288, 420 282, 512 300 L512 340 C 420 330, 320 334, 250 340 Z" fill="#5B5A63"/>
+  <path d="M-10 512 C 60 470, 150 430, 210 400 C 260 376, 300 356, 340 330 L 372 330 C 340 360, 300 392, 252 420 C 190 456, 120 492, 80 512 Z" fill="#E9DCC0"/>
+  <path d="M60 500 C 130 462, 200 424, 250 398 C 290 378, 320 360, 350 336" fill="none" stroke="#C9B48C" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 22"/>
+  <path d="M338 330 L346 168 L374 168 L382 330 Z" fill="#F7F2E8"/>
+  <path d="M341 270 L379 270 L380.5 296 L339.5 296 Z" fill="#C4627A"/>
+  <path d="M343.5 218 L376.5 218 L377.5 240 L342.5 240 Z" fill="#C4627A"/>
+  <rect x="340" y="160" width="40" height="10" rx="2" fill="#2C3E48"/>
+  <rect x="347" y="132" width="26" height="28" rx="3" fill="#FFF3C4" stroke="#2C3E48" stroke-width="5"/>
+  <path d="M342 132 L360 112 L378 132 Z" fill="#2C3E48"/>
 </svg>

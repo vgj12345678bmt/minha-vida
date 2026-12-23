@@ -27,7 +27,7 @@ export async function exportAll(): Promise<BackupFile> {
 
 export function validateBackup(raw: unknown): BackupFile {
   const f = raw as BackupFile;
-  if (!f || f.app !== 'minha-vida' || typeof f.schema !== 'number' || !f.data) throw new Error('Este arquivo não é um backup do MINHA VIDA.');
+  if (!f || f.app !== 'minha-vida' || typeof f.schema !== 'number' || !f.data) throw new Error('Este arquivo não é um backup do Farol.');
   if (f.schema > SCHEMA_VERSION) throw new Error('Este backup é de uma versão mais nova do app. Atualize o app antes de importar.');
   for (const t of TABLES) {
     // backups antigos (v1) não têm as tabelas novas: entram vazias

@@ -53,7 +53,7 @@ function Shell({ settings }: { settings: Settings }) {
       <TopBar today={today} settings={settings} />
       <SideDrawer today={today} />
       <nav className="tabbar">
-        <div className="brand">MINHA VIDA</div>
+        <div className="brand">FAROL</div>
         {([
           ['hoje', 'Hoje', <IconSun key="i" />],
           ['semana', 'Semana', <IconCal key="i" />],

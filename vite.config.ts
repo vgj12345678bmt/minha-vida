@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'MINHA VIDA',
-        short_name: 'Minha Vida',
-        description: 'Rotina, execução e autocuidado.',
+        name: 'Farol',
+        short_name: 'Farol',
+        description: 'O caminho é seu. A luz te acompanha.',
         lang: 'pt-BR',
         start_url: '/minha-vida/',
         scope: '/minha-vida/',

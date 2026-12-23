@@ -24,7 +24,8 @@ export function Onboarding() {
 
   return (
     <div className="app" style={{ paddingBottom: 40 }}>
-      <h1 style={{ fontSize: 30, margin: '24px 0 6px' }}>MINHA VIDA</h1>
+      <h1 style={{ fontSize: 30, margin: '24px 0 2px', letterSpacing: '0.12em' }}>FAROL</h1>
+      <p className="meta" style={{ margin: '0 0 10px' }}>O caminho é seu. A luz te acompanha.</p>
       <p className="sub">Três perguntas e você já pode começar. Todo o resto pode ser ajustado depois, aos poucos.</p>
 
       <div className="stack" style={{ marginTop: 22 }}>

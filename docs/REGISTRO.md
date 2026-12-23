@@ -103,3 +103,6 @@ Outras decisões de construção:
 - Campos de número com `NumInput` (o 0 sai; toque seleciona). Esticar duração só depois de segurar (toque).
 - Semana: livros em pé por tipo de atividade. Ícone: colina com bandeira.
 - Próximo: mapa mental nos Objetivos com sugestões por tipo de objetivo; Estudos com abas Projeto, Dias, Cursos, Avulsos; "Falta completar" no fim da Hoje; ordem do mais usado ao menos usado.
+
+## v10.1 (23/12)
+- Nome do app: FAROL ("O caminho é seu. A luz te acompanha."). Ícone: caminho até o farol. Formatos internos (minha-vida, minha-vida-estudos, backups) e o endereço do site não mudam, para não perder dados.

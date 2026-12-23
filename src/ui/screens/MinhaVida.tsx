@@ -402,7 +402,7 @@ export function Dados({ settings, today }: { settings: Settings; today: string }
         <div className="sub">{settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString('pt-BR') : 'Nenhum ainda'}</div>
         <button className="btn primary" style={{ width: '100%', marginTop: 10 }} onClick={async () => {
           const f = await exportAll();
-          const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${today}.json`, 'Backup MINHA VIDA');
+          const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${today}.json`, 'Backup do Farol');
           if (ok) { await markBackupDone(); ui.toast('Backup feito'); }
         }}>Fazer backup agora</button>
       </div>

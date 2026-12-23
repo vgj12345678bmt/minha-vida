@@ -84,7 +84,7 @@ export const STUDY_DEFAULT_OVERLOAD = 360;
 
 export function validateStudyFile(raw: unknown): StudyFile {
   const f = raw as StudyFile;
-  if (!f || f.format !== 'minha-vida-estudos' || !Array.isArray(f.items) || !f.deadline) throw new Error('Este arquivo não é um plano de estudos do MINHA VIDA.');
+  if (!f || f.format !== 'minha-vida-estudos' || !Array.isArray(f.items) || !f.deadline) throw new Error('Este arquivo não é um plano de estudos do Farol.');
   const seen = new Set<string>();
   for (const it of f.items) {
     if (!it.id || !it.title || !it.date || !(it.minutes >= 0)) throw new Error(`Item inválido no arquivo: ${it.id ?? '?'}`);

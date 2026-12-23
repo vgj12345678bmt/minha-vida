@@ -137,7 +137,7 @@ export function Revisao({ date, settings }: { date: string; settings: Settings }
           {backupOld && (
             <button className="btn" onClick={async () => {
               const f = await exportAll();
-              const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${today}.json`, 'Backup MINHA VIDA');
+              const ok = await shareFile(new Blob([JSON.stringify(f)], { type: 'application/json' }), `minha-vida-backup-${today}.json`, 'Backup do Farol');
               if (ok) { await markBackupDone(); ui.toast('Backup feito'); }
             }}>Fazer backup (salvar no iCloud Drive)</button>
           )}
