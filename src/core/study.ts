@@ -63,6 +63,8 @@ export interface StudyMeta {
   days: StudyDay[];
   importedAt: number;
   overloadMin: number; // acima disso o dia aparece como sobrecarregado (só aviso)
+  /** nome curto de cada curso (vem só do arquivo privado), para caber "Curso · Aula N" em telas estreitas */
+  courseShort?: Record<string, string>;
 }
 
 export interface StudyFile {
@@ -77,6 +79,7 @@ export interface StudyFile {
   items: (Omit<StudyItem, 'originalDate' | 'status'> & { date: string })[];
   /** opcionais, só no arquivo privado dela: nome do destino da rua em Objetivos e frases pessoais */
   hospital?: string;
+  courseShort?: Record<string, string>;
   frases?: { id: string; momento: string; texto: string; credito?: string }[];
 }
 
@@ -139,9 +142,23 @@ const sentences = (t: string) =>
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** Nome que diz o que é: tarefas do projeto com o mesmo nome ganham o assunto (ex.: "Documentos: Encaminhamento"). */
+let COURSE_SHORT: Record<string, string> = {};
+/** Guarda os nomes curtos dos cursos (do arquivo privado). */
+export function setCourseShort(m: Record<string, string> | undefined): void {
+  COURSE_SHORT = m ?? {};
+}
+/** Nome curto do curso: o do arquivo; senão o nome, se for curto; senão a primeira palavra; senão cortado. */
+export function shortCourse(c: string): string {
+  const s = COURSE_SHORT[c]?.trim();
+  if (s) return s;
+  if (c.length <= 12) return c;
+  const w = c.split(/\s+/)[0];
+  return w.length <= 12 ? w : c.slice(0, 9) + '.';
+}
+
 export function taskTitle(i: StudyItem): string {
-  // Aula de curso: sempre curso e número primeiro ("Curso · Aula 3 · nome"), para ela saber onde está.
-  if (i.kind === 'aula' && i.course && i.seq) return `${i.course} · Aula ${i.seq} · ${i.title.split(' — ')[0]}`;
+  // Aula de curso: sempre curso (curto) e número primeiro ("Curso · Aula 3 · nome"), para o número nunca ser cortado.
+  if (i.kind === 'aula' && i.course && i.seq) return `${shortCourse(i.course)} · Aula ${i.seq} · ${i.title.split(' — ')[0]}`;
   if (i.kind !== 'projeto' || !i.note) return i.title.split(' — ')[0];
   const first = sentences(i.note)[0] ?? '';
   if (i.step === 'planejar') {

@@ -212,3 +212,17 @@ describe('ordem dos cursos com aulas atrasadas', () => {
     expect([...blockedByCourseOrder(after, '2026-12-23')]).toEqual(['a3']);
   });
 });
+
+describe('nome curto do curso', () => {
+  it('usa o nome do arquivo, ou um corte que mantém o número da aula', async () => {
+    const { setCourseShort, shortCourse, taskTitle } = await import('../src/core/study');
+    setCourseShort({});
+    expect(shortCourse('Curso')).toBe('Curso');
+    expect(shortCourse('Curso de exemplo grande')).toBe('Curso');
+    expect(shortCourse('Cursoextremamentecomprido')).toBe('Cursoextr.');
+    setCourseShort({ 'Curso de exemplo grande': 'CEG' });
+    const it = { id: 'X1', kind: 'aula', course: 'Curso de exemplo grande', seq: 2, title: 'Nome — detalhe' } as never;
+    expect(taskTitle(it)).toBe('CEG · Aula 2 · Nome');
+    setCourseShort({});
+  });
+});

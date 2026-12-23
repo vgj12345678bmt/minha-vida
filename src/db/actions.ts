@@ -1,7 +1,7 @@
 // Camada de ações: cada ação do app existe uma única vez aqui.
 // Os botões usam estas funções; no futuro, o assistente usará as mesmas.
 import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd, toMin } from '../core/dates';
-import { blockedByCourseOrder, enforceCourseOrder, taskTitle } from '../core/study';
+import { blockedByCourseOrder, enforceCourseOrder, setCourseShort, taskTitle } from '../core/study';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
@@ -824,6 +824,7 @@ export function zeroPlan(date: string, s: Settings): DayPlan {
 export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boolean> {
   if (plan.preview && plan.date < logicalDate(Date.now(), s.dayStartHour)) return false;
   // Ordem dos cursos: corrige datas trocadas e não deixa entrar aula com anterior pendente fora do dia.
+  setCourseShort((await db.studyMeta.get('main'))?.courseShort);
   const all = await db.studyItems.toArray();
   const fixed = enforceCourseOrder(all, logicalDate(Date.now(), s.dayStartHour));
   if (fixed.length) {
