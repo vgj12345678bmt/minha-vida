@@ -1,12 +1,14 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
 import { StudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { dayWord, formatMinutes, weekdayName } from '../../../core/dates';
+import { addDays, dayWord, formatMinutes, parseYmd, weekdayName } from '../../../core/dates';
+const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
 import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
 import { useUI } from '../../ui';
+import { setMastheadSub } from '../../ui';
 
 type View = 'cursos' | 'avulsos' | 'projeto' | 'dias';
 type Filter = 'todos' | 'pendentes' | 'essencial' | 'complementar' | 'feitos';
@@ -85,6 +87,8 @@ export function EstudosPlano({ today }: { today: string }) {
     window.addEventListener('mv:study-view', f);
     return () => window.removeEventListener('mv:study-view', f);
   });
+  const pn = meta?.goals.find((g) => g.key === 'projeto')?.name;
+  useEffect(() => setMastheadSub('estudos', pn ? `Aulas, avulsos e ${pn}` : 'Aulas e temas avulsos'), [pn]);
   if (!ready) return null;
   if (!meta || !items.length) return <ImportStudy />;
 
@@ -114,10 +118,36 @@ export function EstudosPlano({ today }: { today: string }) {
     { key: '__avulsos', name: 'Temas avulsos', list: study.filter((i) => i.kind === 'avulso'), view: 'avulsos' as View },
   ].filter((b) => b.list.length);
 
+  const mon = mondayOf(today);
+  const inRange = (a: string, z: string) => study.filter((i) => i.date >= a && i.date <= z);
+  const cnt = (l: StudyItem[]) => [l.filter((i) => !isOpen(i)).length, l.length] as const;
+  const counts: [string, number, number][] = [
+    ['Hoje', ...cnt(itemsOn(items, today).filter(isStudy))],
+    ['Semana', ...cnt(inRange(mon, addDays(mon, 6)))],
+    ['Mês', ...cnt(inRange(today.slice(0, 8) + '01', today.slice(0, 8) + '31'))],
+  ];
   return (
     <div className="stack">
-      <Bookshelf books={books.map((b) => ({ key: b.key, name: b.name, pct: progressOf(b.list).pct }))} onOpen={(k) => { const b = books.find((x) => x.key === k)!; setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }} />
-      <StudyCard date={today} />
+      <section className="studyfront">
+        <div className="sf-main"><StudyCard date={today} /></div>
+        <div className="sf-count">
+          {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
+        </div>
+      </section>
+      <div className="card courses">
+        <div className="newshead"><h2>Meus cursos</h2><button className="link" onClick={() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' })}>Ver todos</button></div>
+        {books.map((b, i) => {
+          const pc = progressOf(b.list).pct;
+          const c = BOOK[i % BOOK.length];
+          return (
+            <button key={b.key} className="courserow" aria-label={`${b.name}: ${pc}% feito`} onClick={() => { setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
+              <span className="cn">{b.name}</span>
+              <span className="cb" style={{ background: `color-mix(in srgb, ${c} 16%, #fff)` }}><i style={{ width: `${pc}%`, background: c }} /></span>
+              <b>{pc}%</b>
+            </button>
+          );
+        })}
+      </div>
       <div className="card">
         <div className="studyhead">
           <Ring pct={p.pct} />
@@ -219,6 +249,7 @@ export function EstudosPlano({ today }: { today: string }) {
 const BOOK = ['#E4C178', '#8FB8D8', '#9CC7AE', '#F2B9A0', '#D7A98A', '#A9C4E0', '#B5D6BF', '#E6CF8E', '#E3B9C2', '#C4CFA6', '#D8C3A5'];
 
 /** Estante: cada livro é um curso e enche, na própria cor, conforme ela estuda. */
+// eslint-disable-next-line react-refresh/only-export-components
 export function Bookshelf({ books, onOpen }: { books: { key: string; name: string; pct: number }[]; onOpen: (k: string) => void }) {
   const tall = [100, 82, 96, 88, 92, 84, 98, 86, 94, 80, 90];
   return (

@@ -47,17 +47,17 @@ export function DayClock({ now, plan, dayStartHour, size = 96 }: { now: number; 
   const [hx2, hy2] = pt(nowIn, 112);
   void dayStartHour;
   return (
-    <svg className="dayclock" width={size} height={size} viewBox="0 0 240 240" role="img" aria-label={`Relógio do dia, ${hh}. O amarelo mostra o tempo que já passou desde as ${start === 360 ? '6 da manhã' : '6 da tarde'}.`}>
-      <circle cx={C} cy={C} r={113} fill="#fff" />
-      {nowIn > 1 && <path d={`M${C} ${C}L${C},${C - 92}${arcPath(0, nowIn, 92).replace(/^M[^A]+/, '')}z`} fill="#F8EAC8" />}
-      <circle cx={C} cy={C} r={102} fill="none" stroke="#F3EFE6" strokeWidth={20} />
-      {nowIn > 1 && <path d={arcPath(0, nowIn, 102)} fill="none" stroke="#F8EAC8" strokeWidth={20} />}
+    <svg className="dayclock" width={size} height={size} viewBox="0 0 240 240" role="img" aria-label={`Relógio do dia, ${hh}. O rosa mostra o tempo que já passou desde as ${start === 360 ? '6 da manhã' : '6 da tarde'}.`}>
+      <circle cx={C} cy={C} r={114} fill="#fff" stroke="#1E1D1B" strokeWidth={4} />
+      {nowIn > 1 && <path d={`M${C} ${C}L${C},${C - 92}${arcPath(0, nowIn, 92).replace(/^M[^A]+/, '')}z`} fill="#F2D9DA" />}
+      <circle cx={C} cy={C} r={102} fill="none" stroke="#E4E2DD" strokeWidth={20} />
+      {nowIn > 1 && <path d={arcPath(0, nowIn, 102)} fill="none" stroke="#F2D9DA" strokeWidth={20} />}
       {arcs.map(({ b, a1, a2 }) => (
         <path key={b.id} d={arcPath(a1 + 1, a2 - 1, 102)} fill="none" stroke={CAT_COLOR[b.category]} strokeWidth={20} />
       ))}
-      <path d={`M${hx1.toFixed(1)} ${hy1.toFixed(1)}L${hx2.toFixed(1)} ${hy2.toFixed(1)}`} stroke="#B5862D" strokeWidth={6} strokeLinecap="round" />
-      <circle cx={hx2} cy={hy2} r={7} fill="#B5862D" />
-      <text x={C} y={C + 19} fontFamily="EB Garamond, Georgia, serif" fontSize={hh.length > 4 ? 50 : 56} fontWeight={600} fill="#3B2F22" textAnchor="middle" style={{ fontVariantNumeric: 'lining-nums' }}>{hh}</text>
+      <path d={`M${hx1.toFixed(1)} ${hy1.toFixed(1)}L${hx2.toFixed(1)} ${hy2.toFixed(1)}`} stroke="#1E1D1B" strokeWidth={6} strokeLinecap="round" />
+      <circle cx={hx2} cy={hy2} r={7} fill="#1E1D1B" />
+      <text x={C} y={C + 19} fontFamily="Source Serif 4, Georgia, serif" fontSize={hh.length > 4 ? 50 : 56} fontWeight={600} fill="#1E1D1B" textAnchor="middle" style={{ fontVariantNumeric: 'lining-nums' }}>{hh}</text>
     </svg>
   );
 }

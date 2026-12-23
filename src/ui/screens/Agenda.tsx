@@ -11,10 +11,12 @@ import { db } from '../../db/db';
 import { IconBack, IconCheck } from '../icons';
 import { useNow } from '../hooks';
 import { useUI } from '../ui';
+import { setMastheadSub } from '../ui';
 import { DayTimeline } from '../components/DayTimeline';
 import { Challenges } from '../components/Challenges';
 
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const WDL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
 
 export function Semana({ settings, today }: { settings: Settings; today: string }) {
@@ -31,14 +33,11 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
     return Promise.all(week.map((d) => A.ensurePlan(d, false)));
   }, [week[0]]);
   const range = `${Number(week[0].slice(8))}${week[0].slice(5, 7) !== week[6].slice(5, 7) ? ` de ${monthName(parseYmd(week[0]).getMonth())}` : ''} a ${Number(week[6].slice(8))} de ${monthName(parseYmd(week[6]).getMonth())}`;
-  const cats = new Set((plans ?? []).flatMap((p) => p.blocks.filter((b) => b.category !== 'sono').map((b) => b.category)));
-  const legend = LEGEND.filter(([c]) => c.some((x) => cats.has(x)));
+
+
+  useEffect(() => setMastheadSub('semana', range), [range]);
   return (
     <div>
-      <div className="pagehead" style={{ marginTop: 22 }}>
-        <h1>Semana</h1>
-        <span className="meta">{range}</span>
-      </div>
       {month ? (
         <>
           <MonthView today={today} onPick={(d) => { setDate(d); setMonth(false); }} />
@@ -47,12 +46,8 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
       ) : (
         <div className="cols">
           <div>
-            {legend.length > 0 && (
-              <div className="legend">
-                {legend.map(([c, label]) => <span key={label}><i style={{ background: CAT_COLOR[c[0]] }} />{label}</span>)}
-              </div>
-            )}
             <div className="weekbands">
+              <div className="whead" aria-hidden="true"><span>Dia</span><span>Manhã</span><span>Tarde</span><span>Noite</span></div>
               {week.map((d, i) => {
                 const p = plans?.[i];
                 const on = d === date;
@@ -60,11 +55,17 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                 const label = `${WD[parseYmd(d).getDay()]} ${Number(d.slice(8))}`;
                 return (
                   <div key={d} className={`wday${on ? ' on' : ''}${d === today ? ' today' : ''}`}>
-                    <button className="wrow" onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`} aria-expanded={on}>
-                      <span className="wl">{label}</span>
-                      {p ? <Band plan={p} settings={settings} /> : <span className="band" />}
-                      <span className="wf">{hoursText(free)}</span>
-                    </button>
+                    {on ? (
+                      <div className="wopenhead">
+                        <h2>{d === today ? 'Hoje, ' : ''}{WDL[parseYmd(d).getDay()]} {Number(d.slice(8))}</h2>
+                        <span>{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</span>
+                      </div>
+                    ) : (
+                      <button className="wrow" onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`} aria-expanded={on}>
+                        <span className="wl">{label}</span>
+                        {p ? <Cells plan={p} settings={settings} /> : <><span className="wc" /><span className="wc" /><span className="wc" /></>}
+                      </button>
+                    )}
                     {on && p && !editDay && (
                       <div className="idx wlist">
                         {visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside).map((b) => (
@@ -90,7 +91,6 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
               <button className="link" onClick={() => setMonth(true)}>Mês</button>
               <button className="link" onClick={() => setDate(addDays(date, 7))}>Próxima ›</button>
             </div>
-            <p className="meta" style={{ textAlign: 'right', margin: '6px 4px 0' }}>À direita, o tempo livre de cada dia</p>
           </div>
           <div>
             {editDay && (
@@ -133,7 +133,34 @@ function freeAll(p: DayPlan, settings: Settings) {
 }
 
 /** Faixa do dia: cada atividade é um pedaço colorido, do acordar ao dormir. */
-function Band({ plan, settings }: { plan: DayPlan; settings: Settings }) {
+/** Manhã, tarde e noite: quais tipos de atividade há em cada parte. */
+function Cells({ plan, settings }: { plan: DayPlan; settings: Settings }) {
+  const ds = settings.dayStartHour;
+  const parts: [number, number][] = [[0, dayMin('12:00', ds)], [dayMin('12:00', ds), dayMin('18:00', ds)], [dayMin('18:00', ds), 24 * 60]];
+  const bl = visibleBlocks(plan).filter((b) => b.category !== 'sono' && !b.inside && b.category !== 'alimentacao' && b.kind !== 'anchor');
+  return (
+    <>
+      {parts.map(([a, z], i) => {
+        const labs: [string, string][] = [];
+        for (const b of bl) {
+          const st = dayMin(b.start, ds);
+          if (st < a || st >= z) continue;
+          const lg = LEGEND.find(([c]) => c.includes(b.category));
+          const lab = lg ? lg[1] : b.title.split(/[ :—-]/)[0];
+          if (!labs.some(([l]) => l === lab)) labs.push([lab, CAT_COLOR[b.category]]);
+        }
+        return (
+          <span key={i} className="wc">
+            {labs.length ? labs.slice(0, 2).map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>) : <em>livre</em>}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function Band({ plan, settings }: { plan: DayPlan; settings: Settings }) {
   const ds = settings.dayStartHour;
   const sleep = plan.blocks.find((b) => b.category === 'sono');
   const a = dayMin(settings.wakeTime, ds);

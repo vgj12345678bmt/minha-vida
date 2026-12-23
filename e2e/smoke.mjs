@@ -9,7 +9,7 @@ page.setDefaultTimeout(Number(process.env.TMO ?? 8000));
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '-', e.message.split('\n')[0]); errors.push(name); await page.screenshot({ path: `${shots}/fail-${errors.length}.png` }).catch(() => {}); } };
+const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '-', e.message.split('\n').slice(0, 3).join(' | ')); errors.push(name); await page.screenshot({ path: `${shots}/fail-${errors.length}.png` }).catch(() => {}); } };
 // fixa o relógio às 08:05 de uma segunda-feira
 await page.clock.install({ time: new Date('2026-12-21T08:05:00-04:00') });
 await page.goto(URL);
@@ -105,7 +105,7 @@ await step('Já fiz', async () => {
 });
 await step('Semana: linha do dia, Estou atrasada, compromisso com cadeado', async () => {
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
-  await page.locator('.wday.on .band i').first().waitFor();
+  await page.locator('.wday.on .wlist .idxrow').first().waitFor();
   await page.getByRole('button', { name: 'Reorganizar este dia' }).click();
   await page.locator('.dayline .blk').first().waitFor();
   await page.screenshot({ path: `${shots}/6-semana.png`, fullPage: true });
@@ -158,7 +158,7 @@ await step('Objetivos: centro + todo dia / toda semana → agenda', async () => 
 });
 await step('Objetivo com números: verificador de alinhamento', async () => {
   await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
-  await page.getByRole('button', { name: '+ Novo' }).click();
+  await page.getByRole('button', { name: /Criar (meu primeiro|outro) objetivo/ }).click();
   await page.getByPlaceholder(/Objetivo\. Ex/).fill('Curso de ATB');
   await page.getByRole('button', { name: '1 semana' }).click();
   await page.getByRole('button', { name: /Mais detalhes/ }).click();

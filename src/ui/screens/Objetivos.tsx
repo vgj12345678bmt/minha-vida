@@ -20,6 +20,7 @@ import { PageHead } from '../components/PageHead';
 import { Sheet } from '../components/Sheet';
 import { usePersistent } from '../hooks';
 import { useUI } from '../ui';
+import { setMastheadSub } from '../ui';
 
 export const AREAS = ['Saúde', 'Autocuidado', 'Estudos', 'Carreira', 'Finanças', 'Desenvolvimento pessoal', 'Lazer', 'Experiências'];
 const AREA_COLOR: Record<string, string> = {
@@ -390,6 +391,8 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
     return () => { window.removeEventListener('mv:obj-sel', onSel); window.removeEventListener('mv:obj-new', onNew); };
   });
 
+  const [nG, setNG] = useState(0);
+  useEffect(() => setMastheadSub('objetivos', nG === 0 ? 'o seu caminho' : `${nG} ${nG === 1 ? 'objetivo' : 'objetivos'} em ${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(today.slice(5, 7)) - 1]}`), [nG, today]);
   if (overview) return <ObjetivosPage today={today} onBack={() => setOverview(false)} />;
 
   const actions = sel?.actions ?? [];
@@ -421,6 +424,8 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
     sub: `${HORIZON_LABEL[o.horizon]}${o.deadline ? ` · até ${o.deadline.split('-').reverse().slice(0, 2).join('/')}` : ''}`,
   }));
   const allGoals = [...studyGoals, ...objGoals];
+  const nGoals = allGoals.length;
+  if (nGoals !== nG) queueMicrotask(() => setNG(nGoals));
   const pickGoal = (id: string) => {
     setSelId(id.startsWith('study:') ? 'study:mapa' : id);
     setTimeout(() => document.getElementById('obj-detail')?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -429,23 +434,21 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
   return (
     <div className="objetivos">
       <div className="scenewrap">
-        <div className="scenehead">
-          <h1>Meus objetivos</h1>
-          <button className="link" onClick={() => setEditing({ horizon: '1m' })}>+ Novo</button>
-        </div>
         <GoalScene goals={allGoals} hospital={settings.hospital} onPick={pickGoal} />
+        <div className="figcap">O caminho</div>
       </div>
       {allGoals.length > 0 && (
         <div className="goallist">
           {allGoals.map((g) => (
             <button key={g.id} className={(studySel ? g.id.startsWith('study:') : sel?.id === g.id) ? 'on' : ''} onClick={() => pickGoal(g.id)}>
-              <i style={{ background: g.color }} />
-              <span className="grow">{g.name}<small>{g.sub}</small></span>
+              <span className="gt"><i style={{ background: g.color }} />{g.name}</span>
               <b>{g.pct}%</b>
+              <small>{g.sub}</small>
             </button>
           ))}
         </div>
       )}
+      {allGoals.length > 0 && <div className="linkrow" style={{ justifyContent: 'center', margin: '0 0 14px' }}><button className="link" onClick={() => setEditing({ horizon: '1m' })}>Criar outro objetivo</button></div>}
       <div id="obj-detail" />
       {studySel && <StudyPlanMap today={today} />}
 

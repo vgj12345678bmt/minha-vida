@@ -102,7 +102,7 @@ async function run(label, opts) {
   for (const pg of ['Pendências', 'Quem me deve']) {
     await page.getByRole('button', { name: 'Abrir o menu' }).click();
     if (pg === 'Quem me deve') await page.getByRole('button', { name: 'Abrir Dinheiro', exact: true }).click();
-    await page.locator('.drawer').getByRole('button', { name: new RegExp('^' + pg) }).first().click();
+    await page.locator('.drawer').getByRole('button', { name: new RegExp(pg) }).first().click();
     await scan(page, `${label} ${pg}`);
     await openAndScan(page, `${label} ${pg}`, [/^\+ /, 'Novo']);
   }

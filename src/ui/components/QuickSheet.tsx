@@ -64,7 +64,7 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
     <div className="sheet-bg top" onClick={ui.close}>
       <div className="sheet topsheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Registrar">
         <div className="sheet-head">
-          <h3>{mode === 'meal' ? 'Refeição' : mode === 'debt' ? 'Quem está me devendo' : 'Tirar da cabeça'}</h3>
+          <h3>{mode === 'meal' ? 'Refeição' : mode === 'debt' ? 'Quem está me devendo' : 'Registrar'}</h3>
           <button className="btn ghost small" onClick={mode ? () => setMode(null) : ui.close}>{mode ? 'Voltar' : 'Fechar'}</button>
         </div>
 
@@ -74,7 +74,7 @@ export function QuickSheet({ settings, kind: kind0, context }: { settings: Setti
         {!mode && (
           <>
             {label && <p className="sub" style={{ marginBottom: 6 }}>Guardar como: <b>{label}</b> <button className="link" onClick={() => setKind(undefined)}>tirar</button></p>}
-            <textarea ref={ta} className="quicktext" value={text} placeholder="Escreva o que veio à cabeça" onChange={(e) => setText(e.target.value)} />
+            <textarea ref={ta} className="quicktext" value={text} placeholder="Tirar da cabeça…" aria-label="Tirar da cabeça" onChange={(e) => setText(e.target.value)} />
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn" onClick={listen} aria-label="Falar em vez de escrever">{listening ? 'Ouvindo…' : 'Falar'}</button>
               <button className="btn primary grow" disabled={!text.trim()} onClick={save}>Guardar</button>

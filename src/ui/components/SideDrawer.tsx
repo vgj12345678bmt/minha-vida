@@ -95,19 +95,22 @@ export function SideDrawer({ today }: { today: string }) {
 
   return (
     <>
-      {!open && <button className="drawerhandle" aria-label="Abrir todas as funções" onClick={() => setOpen(true)}><i /><i /></button>}
+      {!open && <button className="drawerhandle" aria-label="Abrir todas as funções" onClick={() => setOpen(true)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>}
       {open && (
         <div className="drawer-bg" onClick={() => setOpen(false)}>
           <nav className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Todas as funções">
             <div className="drawerhead">
-              <span>Índice</span>
+              <h2>Nesta edição</h2>
               <button className="btn ghost small" onClick={() => setOpen(false)}>Fechar</button>
             </div>
-            {sections.map((sec) => (
+            {sections.map((sec, i) => (
               <div key={sec.key} className={`drawersec${isHere(sec) ? ' here' : ''}`}>
                 <div className="secrow">
                   <button className="seclabel" onClick={sec.go ?? (() => setOpenSec(expanded(sec) ? '' : sec.key))} aria-current={isHere(sec) ? 'page' : undefined}>
-                    {sec.label}{isHere(sec) && <small>você está aqui</small>}
+                    {sec.key !== 'page:' && <span className="secn">{i + 1}</span>}
+                    <span className="secname">{sec.label}</span>
+                    <span className="lead" aria-hidden="true" />
+                    {isHere(sec) && <small>você está aqui</small>}
                   </button>
                   {sec.kids.length > 0 && (
                     <button className="secarrow" aria-label={expanded(sec) ? `Fechar ${sec.label}` : `Abrir ${sec.label}`} aria-expanded={expanded(sec)} onClick={() => setOpenSec(expanded(sec) ? '' : sec.key)}>

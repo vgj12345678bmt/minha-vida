@@ -86,28 +86,34 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   void greet;
 
+  const first = f.missed.find((b) => b.kind === 'anchor' || b.essential) ?? f.missed[0];
   const main = (
     <>
-      <header className="bookhead">
-        <h1>{wd}, {d.getDate()}</h1>
-        <i>{MONTHS[d.getMonth()]}, página {doy}</i>
-      </header>
-      <div className="clockline">
-        <DayClock now={now} plan={plan} dayStartHour={settings.dayStartHour} />
-        <div className="freetext">
-          Começando agora,
-          <b>{free > 0 ? `${free >= 60 && free < 120 ? 'sobra' : 'sobram'} ${hoursText(free)} ${free >= 60 && free < 120 ? 'livre' : 'livres'}` : 'o resto do dia está cheio'}</b>
-          {fixedFact && <span className="meta">{fixedFact}</span>}
+      <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
+      <section className="front">
+        <div className="frontleft">
+          <div className="fl-clock">
+            <DayClock now={now} plan={plan} dayStartHour={settings.dayStartHour} />
+            <div className="freetext">
+              {free > 0 ? <>Começando agora, {free >= 60 && free < 120 ? 'sobra' : 'sobram'}<b>{hoursText(free)}</b></> : <>Começando agora,<b className="full">o dia está cheio</b></>}
+              {fixedFact && <span className="meta">{fixedFact}</span>}
+            </div>
+          </div>
+          {!needsWake && first && (
+            <button className="fl-retomar" onClick={() => document.getElementById('retomar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+              Vamos retomar?<u>{first.title}</u>
+            </button>
+          )}
         </div>
-      </div>
-      <Stairs plaque next={next.title} time={next.time} onNext={() => setShowDay(true)} />
-      <div className="nowcard">
-        {needsWake ? <WakeCard date={date} now={now} /> : <FocusCard date={date} settings={settings} focus={f} onStart={start} now={now} />}
-      </div>
-      <button className="rowlink" onClick={() => setShowDay(true)}>
-        Ver o dia inteiro
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#74644C" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-      </button>
+        <div className="nowcard">
+          {needsWake ? <WakeCard date={date} now={now} /> : <FocusCard date={date} settings={settings} focus={f} onStart={start} now={now} />}
+        </div>
+      </section>
+      <figure className="pathbox">
+        <Stairs plaque next={next.title} time={next.time} onNext={() => setShowDay(true)} />
+        <figcaption>O caminho de hoje</figcaption>
+      </figure>
+      <button className="rowlink" onClick={() => setShowDay(true)}>Ver o dia inteiro</button>
     </>
   );
 
@@ -175,11 +181,9 @@ function WakeCard({ date, now }: { date: string; now: number }) {
   const left = Math.max(0, 2 - (now - t0) / 60000);
   return (
     <div className="nowin">
+      <div className="nowtop"><span>Agora</span><span>{left > 0 ? `falta ${Math.max(1, Math.ceil(left))} min` : ''}</span></div>
       <h2>Sente na cama</h2>
-      <div className="nowsub">
-        <span>Pés no chão, banheiro.</span>
-        <span>{left > 0 ? `falta ${Math.max(1, Math.ceil(left))} min` : 'agora'}</span>
-      </div>
+      <div className="nowsub"><span>Pés no chão, banheiro.</span></div>
       <LineBar frac={(now - t0) / 120000} />
       <button className="btn primary big" onClick={() => wake()}>Levantei</button>
       {pos && (
@@ -198,7 +202,7 @@ function RetomarCard({ date, missed }: { date: string; missed: PlanBlock[] }) {
   const first = missed.find((b) => b.kind === 'anchor' || b.essential) ?? missed[0];
   const names = missed.slice(0, 3).map((b) => lowerFirst(b.title)).join(', ') + (missed.length > 3 ? ` e mais ${missed.length - 3}` : '');
   return (
-    <div className="card retomar">
+    <div className="card retomar" id="retomar">
       <span className="label">Vamos retomar?</span>
       <p style={{ margin: '4px 0 12px' }}>Ficou para trás: {names}. Sem problema.</p>
       <div className="stack">
@@ -223,6 +227,7 @@ function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; s
   if (f.kind === 'night' && !b) {
     return (
       <div className="nowin">
+        <div className="nowtop"><span>Agora</span></div>
         <h2>Hora de desacelerar</h2>
         <div className="nowsub"><span>Dormir às {h12(settings.sleepTime)}. O que ficou para trás espera amanhã.</span></div>
         <button className="btn primary big" onClick={sleepNow}>Vou dormir</button>
@@ -232,6 +237,7 @@ function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; s
   if (f.kind === 'ended' || !b) {
     return (
       <div className="nowin">
+        <div className="nowtop"><span>Agora</span></div>
         <h2>Nada mais planejado</h2>
         <div className="nowsub"><span>Tempo livre até dormir às {h12(settings.sleepTime)}. Descanso também é parte do plano.</span></div>
       </div>
@@ -253,11 +259,9 @@ function FocusCard({ date, settings, focus: f, onStart, now }: { date: string; s
   const subLeft = b.firstStep ? `Primeiro passo: ${lowerFirst(b.firstStep)}` : f.kind === 'night' ? 'Antes de dormir' : late ? 'Ainda dá tempo.' : `${h12(b.start)} · ${b.duration} min`;
   return (
     <div className="nowin">
+      <div className="nowtop"><span>{f.kind === 'upcoming' ? 'Daqui a pouco' : 'Agora'}</span><span>{right}</span></div>
       <h2>{b.title}</h2>
-      <div className="nowsub">
-        <span>{subLeft}</span>
-        <span>{right}</span>
-      </div>
+      <div className="nowsub"><span>{subLeft}</span></div>
       <LineBar frac={inWindow ? (nm - s0) / b.duration : late ? 1 : 0} />
       {b.timed || late ? (
         <button className="btn primary big" onClick={() => onStart(b)}>Comecei</button>

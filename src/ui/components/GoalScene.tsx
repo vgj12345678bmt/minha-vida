@@ -48,7 +48,7 @@ export function GoalScene({ goals, hospital, onPick }: { goals: SceneGoal[]; hos
         return (
         <g>
           <rect x={cx - w / 2} y={221} width={w} height={19} rx={9.5} fill="#fff" opacity={0.92} />
-          <text x={cx} y={235} fontFamily="EB Garamond, Georgia, serif" fontSize={13.6} fontWeight={600} fill="#B9566F" textAnchor="middle">{label}</text>
+          <text x={cx} y={235} fontFamily="Source Serif 4, Georgia, serif" fontSize={13.6} fontWeight={600} fill="#B9566F" textAnchor="middle">{label}</text>
         </g>
         );
       })()}
@@ -64,7 +64,7 @@ export function GoalScene({ goals, hospital, onPick }: { goals: SceneGoal[]; hos
               <path d="M1-46H25L19-38L25-30H1z" fill={g.color} />
             </g>
             <rect x={lx} y={ly - 15} width={w} height={21} rx={10.5} fill="#fff" opacity={0.92} />
-            <text x={lx + w / 2} y={ly} fontFamily="EB Garamond, Georgia, serif" fontSize={15.3} fontWeight={700} fill="#2E2433" textAnchor="middle">{txt}</text>
+            <text x={lx + w / 2} y={ly} fontFamily="Source Serif 4, Georgia, serif" fontSize={15.3} fontWeight={700} fill="#2E2433" textAnchor="middle">{txt}</text>
           </g>
         );
       })}

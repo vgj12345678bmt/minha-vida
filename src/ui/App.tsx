@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import * as A from '../db/actions';
 import { useNow, usePersistent, useSettings } from './hooks';
 import { logicalDate } from '../core/dates';
-import { IconBook, IconCal, IconFlag, IconPlus, IconSun } from './icons';
+import { IconPlus } from './icons';
 import { TABS, UIProvider, useUI, type Tab } from './ui';
 import { Onboarding } from './screens/Onboarding';
 import { Hoje } from './screens/Hoje';
@@ -48,23 +48,22 @@ function Shell({ settings }: { settings: Settings }) {
         {ui.tab === 'objetivos' && <ObjetivosTab settings={settings} today={today} />}
         {ui.tab === 'mais' && <MinhaVida settings={settings} today={today} />}
       </main>
-      <TopBar />
+      <TopBar today={today} />
       <SideDrawer today={today} />
       <nav className="tabbar">
         <div className="brand">MINHA VIDA</div>
         {([
-          ['hoje', 'Hoje', <IconSun key="i" />],
-          ['semana', 'Semana', <IconCal key="i" />],
-          ['objetivos', 'Objetivos', <IconFlag key="i" />],
-          ['mais', 'Estudos', <IconBook key="i" />],
-        ] as [Tab, string, React.ReactNode][]).flatMap(([k, label, icon]) => [
+          ['hoje', 'Hoje'],
+          ['semana', 'Semana'],
+          ['objetivos', 'Objetivos'],
+          ['mais', 'Estudos'],
+        ] as [Tab, string][]).flatMap(([k, label]) => [
           k === 'objetivos' && (
             <button key="plus" className="plus" aria-label="Registrar ou tirar da cabeça" onClick={() => ui.open({ type: 'capture' })}>
               <IconPlus /><span>Tirar da cabeça</span>
             </button>
           ),
           <button key={k} className={(k === 'mais' ? ui.tab === 'mais' && (ui.page ?? '').startsWith('estudos') : ui.tab === k) ? 'on' : ''} onClick={() => { if (k === 'mais') ui.goPage('estudos'); if (k === 'semana') ui.openDay(null); ui.setTab(k); }}>
-            {icon}
             {label}
           </button>,
         ])}
@@ -111,18 +110,39 @@ function secOf(tab: Tab, page: string | null): string {
   return n === 'Cuidar de mim' ? 'cuidar' : n === 'Dinheiro' ? 'dinheiro' : k || 'tudo';
 }
 
-/** Faixa do alto: botão Menu e onde ela está agora. */
-function TopBar() {
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/** Cabeçalho de jornal: Menu | título na caixinha vermelha | página do ano. */
+function TopBar({ today }: { today: string }) {
   const ui = useUI();
+  const [subs, setSubs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const f = (e: Event) => { const d = (e as CustomEvent).detail as { key: string; sub: string }; setSubs((s) => (s[d.key] === d.sub ? s : { ...s, [d.key]: d.sub })); };
+    window.addEventListener('mv:sub', f);
+    return () => window.removeEventListener('mv:sub', f);
+  }, []);
+  const d = new Date(`${today}T12:00:00`);
+  const doy = Math.round((d.getTime() - new Date(d.getFullYear(), 0, 1, 12).getTime()) / 86400000) + 1;
   const k = (ui.page ?? '').split(':')[0];
-  const where: string[] = ui.tab === 'hoje' ? ['Hoje'] : ui.tab === 'semana' ? ['Semana'] : ui.tab === 'objetivos' ? ['Objetivos'] : PAGE_NAME[k] ? (PAGE_NAME[k].filter(Boolean) as string[]) : ['Tudo'];
+  let title: string;
+  let sub: string;
+  if (ui.tab === 'hoje') { title = `${WEEK[d.getDay()].replace('-feira', '')}, ${d.getDate()}`; sub = `${MONTHS[d.getMonth()]} de ${d.getFullYear()}`; }
+  else if (ui.tab === 'semana') { title = 'Semana'; sub = subs.semana ?? ''; }
+  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = subs.objetivos ?? `em ${MONTHS[d.getMonth()]}`; }
+  else if (k === 'estudos') { title = 'Estudos'; sub = subs.estudos ?? 'Aulas e temas avulsos'; }
+  else if (PAGE_NAME[k]) { const [a, b] = PAGE_NAME[k]; title = b ?? a; sub = b ? a : 'Menu › ' + a; }
+  else { title = 'Tudo'; sub = 'todas as seções'; }
   return (
-    <div className="topbar">
-      <button className="menubtn" onClick={() => window.dispatchEvent(new Event('mv:menu'))} aria-label="Abrir o menu">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
-        Menu
-      </button>
-      <span className="crumb" aria-label={`Você está em ${where.join(', ')}`}>{where.join(' › ')}</span>
-    </div>
+    <header className="topbar masthead">
+      <div className="mh-in">
+        <button className="menubtn" onClick={() => window.dispatchEvent(new Event('mv:menu'))} aria-label="Abrir o menu">Menu</button>
+        <div className="mh-title" aria-label={`Você está em ${title}${sub ? ', ' + sub : ''}`}>
+          <h1>{title}</h1>
+          {sub && <span>{sub}</span>}
+        </div>
+        <div className="mh-page"><span>página</span><b>{doy}</b></div>
+      </div>
+    </header>
   );
 }
