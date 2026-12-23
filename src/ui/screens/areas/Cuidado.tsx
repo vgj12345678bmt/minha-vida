@@ -1,5 +1,6 @@
 // Autocuidado (rotinas guiadas, cuidados periódicos) e Medicações + estoque.
 import { useState } from 'react';
+import { TimesPicker } from '../../components/TimesPicker';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, longDate, h12, clock12 } from '../../../core/dates';
 import { newId } from '../../../core/ids';
@@ -12,7 +13,7 @@ import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { useNow, usePersistent } from '../../hooks';
 import { useUI } from '../../ui';
-import { checkNum, firstError, parseTimes } from '../../../core/validate';
+import { checkNum, firstError } from '../../../core/validate';
 import { NumInput } from '../../components/NumInput';
 
 // ================= Autocuidado =================
@@ -324,9 +325,9 @@ function MedsList({ settings, today }: { settings: Settings; today: string }) {
 function MedSheet({ m, onClose }: { m: Partial<Medication>; onClose: () => void }) {
   const ui = useUI();
   const [f, setF] = useState<Partial<Medication>>(m);
-  const [times, setTimes] = useState((m.times ?? []).join(', '));
+  const [times, setTimes] = useState<string[]>(m.times ?? []);
   const num = (v: string) => (v === '' ? undefined : Number(v.replace(',', '.')));
-  const pt = parseTimes(times);
+  const pt = { times, error: times.length ? undefined : 'Escolha ao menos um horário.' };
   const errStock = checkNum(f.stock, { min: 0, label: 'Unidades em casa' });
   const errDose = checkNum(f.perDose, { min: 0, minExclusive: true, label: 'Unidades por tomada' });
   const errLead = checkNum(f.leadDays, { min: 0, max: 365, int: true, label: 'Dias de aviso' });
@@ -336,7 +337,7 @@ function MedSheet({ m, onClose }: { m: Partial<Medication>; onClose: () => void 
       <div className="stack">
         <input type="text" placeholder="Nome" value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input type="text" placeholder="Apresentação (ex.: 20 mg, comprimido)" value={f.presentation ?? ''} onChange={(e) => setF({ ...f, presentation: e.target.value })} />
-        <label className="field"><span>Horários prescritos</span><input type="text" inputMode="numeric" className={times && pt.error ? 'invalid' : ''} placeholder="08:00, 20:00" value={times} onChange={(e) => setTimes(e.target.value)} /></label>
+        <div className="field"><span>Horários prescritos</span><TimesPicker value={times} onChange={setTimes} /></div>
         <div className="grid2">
           <label className="field"><span>Unidades em casa</span><NumInput min={0} className={errStock ? 'invalid' : ''} value={f.stock ?? ''} onChange={(e) => setF({ ...f, stock: num(e.target.value) })} /></label>
           <label className="field"><span>Unidades por tomada</span><NumInput min={0} className={errDose ? 'invalid' : ''} value={f.perDose ?? ''} placeholder="1" onChange={(e) => setF({ ...f, perDose: num(e.target.value) })} /></label>

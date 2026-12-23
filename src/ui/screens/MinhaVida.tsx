@@ -1,4 +1,5 @@
 import { MAIS_ART } from '../art/mais';
+import { TimesPicker } from '../components/TimesPicker';
 import { DevendoPage, GastosPage } from './areas/Devendo';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -223,7 +224,7 @@ export function Meds({ settings, today }: { settings: Settings; today: string })
       {form ? (
         <div className="card stack" style={{ marginTop: 12 }}>
           <input type="text" placeholder="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input type="text" placeholder="Horários prescritos: 08:00, 20:00" value={form.times} onChange={(e) => setForm({ ...form, times: e.target.value })} />
+          <div className="field"><span>Horários prescritos</span><TimesPicker value={form.times ? form.times.split(', ') : []} onChange={(v) => setForm({ ...form, times: v.join(', ') })} /></div>
           <p className="sub">Use exatamente os horários prescritos. O app não altera doses nem sugere compensar doses esquecidas.</p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="btn ghost" onClick={() => setForm(null)}>Cancelar</button>
@@ -234,7 +235,7 @@ export function Meds({ settings, today }: { settings: Settings; today: string })
             )}
             <button className="btn primary grow" disabled={!form.name.trim()} onClick={() => ui.run(async () => {
               const times = form.times.split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0'));
-              if (!times.length) throw new Error('Informe ao menos um horário no formato 08:00.');
+              if (!times.length) throw new Error('Escolha ao menos um horário.');
               const prev = form.id ? meds.find((x) => x.id === form.id) : undefined;
               await A.saveMed({ ...(prev ?? {}), id: form.id, name: form.name.trim(), times });
               setForm(null);

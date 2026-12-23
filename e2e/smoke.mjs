@@ -18,7 +18,9 @@ await step('onboarding', async () => {
   await page.getByText('Que horas você quer acordar?').waitFor();
   await page.getByRole('button', { name: '+ Adicionar medicação' }).click();
   await page.getByPlaceholder('Nome').fill('Remédio A');
-  await page.getByPlaceholder('08:00, 20:00').fill('08:00');
+  await page.getByRole('button', { name: 'Outro horário' }).click();
+  await page.getByLabel('Outro horário').fill('08:00');
+  await page.getByRole('button', { name: 'Pôr', exact: true }).click();
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Levantei' }).waitFor();
   await page.locator('.jar').waitFor();
@@ -220,9 +222,9 @@ await step('Estoque: acabando cria compra uma vez', async () => {
   await page.getByText('Remédios e estoque').click();
   await page.getByRole('button', { name: '+ Medicação' }).click();
   await page.getByPlaceholder('Nome').fill('Teste');
-  await page.getByPlaceholder('08:00, 20:00').fill('25:69');
-  await page.getByText(/não é um horário válido/).waitFor();
-  if (await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).isEnabled()) throw new Error('Salvar habilitado com 25:69');
+  if (await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).isEnabled()) throw new Error('Salvar habilitado sem horário');
+  await page.getByRole('button', { name: /No almoço/ }).click();
+  if (!(await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).isEnabled())) throw new Error('Salvar desabilitado com horário escolhido por toque');
   await page.getByRole('button', { name: 'Fechar' }).click();
   await page.getByRole('button', { name: 'Produtos' }).click();
   await page.getByRole('button', { name: '+ Produto' }).click();

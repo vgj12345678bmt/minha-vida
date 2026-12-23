@@ -1,4 +1,5 @@
 import { parseTimes } from '../../core/validate';
+import { TimesPicker } from '../components/TimesPicker';
 import { useState } from 'react';
 import { onboard } from '../../db/actions';
 
@@ -40,9 +41,9 @@ export function Onboarding() {
         <div className="field">
           3. Você toma alguma medicação em horário fixo? (opcional)
           {meds.map((m, i) => (
-            <div className="row" key={i}>
-              <input type="text" className="grow" placeholder="Nome" value={m.name} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-              <input type="text" style={{ width: 130 }} className={m.times && parseTimes(m.times).error ? 'invalid' : ''} placeholder="08:00, 20:00" inputMode="numeric" value={m.times} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, times: e.target.value } : x)))} />
+            <div className="stack" key={i} style={{ gap: 6 }}>
+              <input type="text" placeholder="Nome" value={m.name} onChange={(e) => setMeds(meds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              <TimesPicker value={m.times ? m.times.split(', ') : []} onChange={(v) => setMeds(meds.map((x, j) => (j === i ? { ...x, times: v.join(', ') } : x)))} />
             </div>
           ))}
           <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setMeds([...meds, { name: '', times: '' }])}>
