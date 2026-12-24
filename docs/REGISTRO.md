@@ -137,3 +137,10 @@ Outras decisões de construção:
 - Toque: Mudar de lugar (toca em quem vem depois; Dormir = por último; grava com moveBlockTo em planned−1), Já fiz, Mudar horário/outro dia, Mais opções. Caída: Pôr de volta, Plantar em outro dia. Hora marcada (kind fixed) não muda de lugar.
 - Pote continua: Ajustes › Preferências › Tela Hoje (Laranjeira | Pote), `settings.hojeView`.
 - Pendente: furos depois de "Comecei" (hoje somem junto com a minhoca).
+
+## v17 (24/12) — app simples
+- Hoje vira lista normal: horário, nome, duração; o que não cabe mais no dia fica cinza ("Não cabe mais hoje"). Enrolando, Passou do previsto, tempo de atraso e cronômetros continuam.
+- Botão "Reorganizar": "Hoje, a partir de agora" (grava os horários na ordem) ou "Deixar o resto para outros dias" (fecha o dia de estudo: redistribui até o prazo, na ordem dos cursos, dias mais leves primeiro; o resto do dia é pulado). Tudo com desfazer.
+- Laranjeira removida (OrangeTree/treeArt apagados) e a opção "Tela Hoje" sai de Ajustes. Semana sem livros (contagem feito/total). Estudos sem estante (lista de cursos).
+- Dinheiro sai do menu, do +, do Falta completar, de Ver tudo e de Ajustes. Os dados e as páginas continuam guardados.
+- Cores clean: cartões brancos com borda fina.

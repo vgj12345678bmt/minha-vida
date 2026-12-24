@@ -121,9 +121,6 @@ export function EstudosPlano({ today }: { today: string }) {
   const mon = mondayOf(today);
   const inRange = (a: string, z: string) => study.filter((i) => i.date >= a && i.date <= z);
   const cnt = (l: StudyItem[]) => [l.filter((i) => !isOpen(i)).length, l.length] as const;
-  const todayList = itemsOn(items, today).filter(isStudy);
-  const todayDone = todayList.filter((i) => !isOpen(i)).length;
-  const todayOpen = todayList.length - todayDone;
   const fin = paceFinish(study, today);
   const counts: [string, number, number][] = [
     ['Hoje', ...cnt(itemsOn(items, today).filter(isStudy))],
@@ -132,22 +129,21 @@ export function EstudosPlano({ today }: { today: string }) {
   ];
   return (
     <div className="stack">
-      <div className="card studyfront">
-        <div className="sf-top">
-          <div className="minijar" aria-hidden="true">
-            {todayOpen > 0 && <i className="mj-now">agora</i>}
-            {Array.from({ length: Math.min(todayDone, 6) }).map((_, k) => <i key={k} className="mj-done">✓</i>)}
-          </div>
-          <div className="sf-main"><RestartStudyCard /><StudyCard date={today} /></div>
-        </div>
-      </div>
+      <RestartStudyCard />
+      <StudyCard date={today} />
       <div className="sf-count">
         {counts.slice(1).map(([l, d, t]) => <div key={l} className="card"><span>{l}</span><b>{d} de {t}</b></div>)}
       </div>
       <p className="pace">{fin ? <>Nesse ritmo, você termina em <b>{fmt(fin)}</b>{fin > meta.deadline ? <> (o prazo é {fmt(meta.deadline)})</> : null}.</> : 'Ainda não há histórico suficiente para estimar quando você termina. Depois de alguns dias marcando, a data aparece aqui.'}</p>
       <div className="card">
-        <div className="newshead"><h2>Minha estante</h2><button className="link" onClick={() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' })}>Ver todos</button></div>
-        <Bookshelf books={books.map((b) => ({ key: b.key, name: b.name, pct: progressOf(b.list).pct }))} onOpen={(k) => { const b = books.find((x) => x.key === k)!; setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }} />
+        <div className="newshead"><h2>Cursos</h2></div>
+        <div className="courselist">
+          {books.map((b) => (
+            <button key={b.key} className="courserow" onClick={() => { setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
+              <span>{b.name}</span><span className="meta">{b.list.filter((i) => !isOpen(i)).length} de {b.list.length}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="card">
         <div className="studyhead">

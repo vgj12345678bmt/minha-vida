@@ -12,7 +12,6 @@ import { IconBack, IconCheck } from '../icons';
 import { useNow } from '../hooks';
 import { useUI } from '../ui';
 import { setMastheadSub } from '../ui';
-import { JAR_COLOR } from '../components/TimeJar';
 import { DayTimeline } from '../components/DayTimeline';
 import { Challenges } from '../components/Challenges';
 import { NumInput } from '../components/NumInput';
@@ -52,14 +51,11 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
               {week.map((d, i) => {
                 const p = plans?.[i];
                 const bl = p ? visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside) : [];
-                const tot = Math.max(1, bl.reduce((n, b) => n + b.duration, 0));
                 return (
                   <button key={d} role="tab" aria-selected={d === date} className={`wkcol${d === date ? ' on' : ''}${d === today ? ' today' : ''}`} onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`}>
-                    <span className="books">{booksOf(bl).map((k) => (
-                      <i key={k.cat} title={k.cat} style={{ flexGrow: k.min / tot, height: `${BOOK_H[k.cat] ?? 70}%`, background: JAR_COLOR[k.cat], opacity: k.done ? 0.45 : 1 }} />
-                    ))}</span>
                     <span className="wd">{d === today ? 'Hoje' : WD[parseYmd(d).getDay()]}</span>
                     <span className="dn">{Number(d.slice(8))}</span>
+                    <span className="cnt">{bl.length ? `${bl.filter((x) => x.status === 'done').length}/${bl.length}` : '–'}</span>
                   </button>
                 );
               })}
@@ -391,16 +387,4 @@ function MonthView({ today, onPick }: { today: string; onPick: (d: string) => vo
       <p className="sub" style={{ marginTop: 10 }}>O ponto indica dias com prioridade definida.</p>
     </div>
   );
-}
-
-/** Na estante, cada tipo de atividade do dia vira um livro em pé: mais largo quanto mais tempo. */
-const BOOK_H: Partial<Record<Category, number>> = { estudo: 100, planejamento: 92, treino: 84, autocuidado: 76, alimentacao: 68, lazer: 88, descanso: 80 };
-function booksOf(bl: PlanBlock[]) {
-  const m = new Map<Category, { cat: Category; min: number; done: boolean }>();
-  for (const b of bl) {
-    const k = m.get(b.category);
-    if (k) { k.min += b.duration; k.done = k.done && b.status === 'done'; }
-    else m.set(b.category, { cat: b.category, min: b.duration, done: b.status === 'done' });
-  }
-  return [...m.values()];
 }

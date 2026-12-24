@@ -31,7 +31,6 @@ export function FaltaCompletar({ backupOld }: { backupOld?: boolean }) {
   if (!data.cycles) todos.push({ key: 'care', text: 'Cadastrar o seu autocuidado (unhas, sobrancelha, consultas)', go: () => ui.goPage('autocuidado') });
   else if (data.dueCare.length) todos.push({ key: 'care', text: `Agendar ${data.dueCare.map((c) => c.name).slice(0, 2).join(' e ')}${data.dueCare.length > 2 ? ' e mais' : ''}`, go: () => ui.goPage('autocuidado') });
   if (!data.objectives) todos.push({ key: 'obj', text: 'Criar o seu primeiro objetivo', go: () => ui.setTab('objetivos') });
-  if (!data.money) todos.push({ key: 'money', text: 'Começar o Dinheiro (um gasto ou uma conta já basta)', go: () => ui.goPage('financas') });
   if (!data.meds) todos.push({ key: 'meds', text: 'Cadastrar remédios, se você toma algum', go: () => ui.goPage('saude-meds') });
   if (!data.s.lastBackupAt) todos.push({ key: 'backup', text: 'Fazer a primeira cópia de segurança (10 segundos)', go: () => ui.goPage('ajustes') });
   else if (backupOld) todos.push({ key: 'backup', text: 'Fazer a cópia de segurança da semana (10 segundos)', go: () => ui.goPage('ajustes') });

@@ -87,7 +87,7 @@ async function run(label, opts) {
   }
   // menu lateral aberto, com todas as seções abertas
   await page.getByRole('button', { name: 'Abrir o menu' }).click();
-  for (const lab of ['Abrir Hoje', 'Abrir Objetivos', 'Abrir Estudos', 'Abrir Cuidar de mim', 'Abrir Dinheiro', 'Abrir Ajustes']) {
+  for (const lab of ['Abrir Hoje', 'Abrir Objetivos', 'Abrir Estudos', 'Abrir Cuidar de mim', 'Abrir Ajustes']) {
     const b = page.getByRole('button', { name: lab, exact: true });
     if (await b.count()) { await b.click(); await scan(page, `${label} menu ${lab}`); }
   }
@@ -99,14 +99,14 @@ async function run(label, opts) {
   await scan(page, `${label} + refeição`);
   await page.locator('.topsheet').getByRole('button', { name: 'Voltar', exact: true }).click();
   await page.locator('.topsheet').getByRole('button', { name: 'Fechar', exact: true }).click();
-  for (const pg of ['Pendências', 'A receber', 'Gastos']) {
+  for (const pg of ['Pendências']) {
     await page.getByRole('button', { name: 'Abrir o menu' }).click();
     if (pg !== 'Pendências') { const ab = page.getByRole('button', { name: 'Abrir Dinheiro', exact: true }); if (await ab.count()) await ab.click(); }
     await page.locator('.drawer').getByRole('button', { name: new RegExp(pg) }).first().click();
     await scan(page, `${label} ${pg}`);
     await openAndScan(page, `${label} ${pg}`, [/^\+ /, 'Novo']);
   }
-  const pages = ['Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Dinheiro', 'Ideias', 'Ajustes'];
+  const pages = ['Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Ideias', 'Ajustes'];
   for (const p of pages) {
     await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
     await page.getByRole('button', { name: new RegExp('^' + p) }).first().click();

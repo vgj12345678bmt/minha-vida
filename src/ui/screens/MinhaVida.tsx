@@ -36,11 +36,8 @@ export function MinhaVida({ settings, today }: { settings: Settings; today: stri
     ['saude-meds', 'Remédios e estoque', 'Tomadas, lentes, reposição', lowProducts + lowMeds ? `${lowProducts + lowMeds} acabando` : undefined],
     ['saude', 'Treino e corpo', 'Academia, cardio, medidas'],
     ['alimentacao', 'Comida, água e sono', 'Refeições, água, descanso'],
-    ['financas', 'Dinheiro', 'Metas, compras, plantões e GO'],
     ['inbox', 'Ideias', 'O que você tirou da cabeça', inbox ? `${inbox} para organizar` : undefined],
     ['pendencias', 'Pendências', 'Coisas para fazer um dia'],
-    ['gastos', 'Gastos', 'O que você gastou no mês'],
-    ['devendo', 'A receber', 'O que cada pessoa tem para te passar'],
     ['ajustes', 'Ajustes', 'Modelos de dia, frases, cópia de segurança'],
   ];
   return (

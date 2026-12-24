@@ -914,3 +914,35 @@ export async function migrateMidnight() {
   if (!s || s.midnightDay) return;
   await db.settings.put({ ...s, dayStartHour: 0, midnightDay: true });
 }
+
+/** Reorganizar hoje a partir de agora: grava os horários como a lista mostra (um depois do outro, desde agora). */
+export async function setStarts(date: string, starts: [string, string][]): Promise<Undo> {
+  const s = await settingsOrThrow();
+  const m = new Map(starts);
+  return mutatePlan(date, (p) => {
+    for (const b of p.blocks) { const t = m.get(b.id); if (t) b.start = t; }
+    p.blocks = sortBlocks(p.blocks, s.dayStartHour);
+    p.adjusted = true;
+  });
+}
+
+/**
+ * Deixar o resto de hoje para outros dias: as aulas e temas que faltam (de hoje e de antes) são redistribuídos
+ * por todos os dias até o prazo, na ordem dos cursos, sem dobrar nenhum dia; o resto que não tem hora marcada sai de hoje.
+ * Hora marcada, acordar/dormir e a atividade em andamento ficam.
+ */
+export async function leaveRestForOtherDays(date: string): Promise<{ undo: Undo; moved: number; skipped: number }> {
+  const undos: Undo[] = [];
+  let moved = 0;
+  const meta = await db.studyMeta.get('main');
+  if (meta) {
+    const { closeStudyDay } = await import('./study');
+    const r = await closeStudyDay(date);
+    moved = r.result.moved.length;
+    undos.push(r.undo);
+  }
+  const plan = await ensurePlan(date);
+  const rest = plan.blocks.filter((b) => (b.status === 'planned' || b.status === 'paused' || b.status === 'partial') && !b.studyId && b.kind !== 'fixed' && b.kind !== 'anchor' && b.category !== 'sono');
+  for (const b of rest) undos.push(await skipBlock(date, b.id));
+  return { moved, skipped: rest.length, undo: async () => { for (const u of undos.reverse()) await u(); } };
+}

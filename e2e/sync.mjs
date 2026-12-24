@@ -20,7 +20,7 @@ const onboard = async (p) => {
   await p.goto(URL);
   await p.getByText('Que horas você quer acordar?').waitFor();
   await p.getByRole('button', { name: 'Começar' }).click();
-  await p.locator('.tree').waitFor();
+  await p.locator('.daylist').waitFor();
 };
 const openSync = async (p) => {
   await p.getByRole('button', { name: 'Menu' }).first().click();
