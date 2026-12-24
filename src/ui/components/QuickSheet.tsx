@@ -99,7 +99,6 @@ export function QuickSheet({ settings, kind: kind0, context, money }: { settings
               <button onClick={() => { ui.close(); ui.setTab('mais'); ui.goPage('saude'); }}><Ico d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" c="#4C7C5F" /><span>Treino</span></button>
               <button className={kind === 'ideia' ? 'on' : ''} onClick={() => { setKind('ideia'); ta.current?.focus(); }}><Ico d="M9 18h6M10 21h4M12 3a6 6 0 00-3 11v2h6v-2a6 6 0 00-3-11z" c="#D8A747" /><span>Ideia</span></button>
               <button className={kind === 'pendencia' ? 'on' : ''} onClick={() => { setKind('pendencia'); ta.current?.focus(); }}><Ico d="M5 6h14M5 12h14M5 18h9" c="#8A7BB0" /><span>Pendência</span></button>
-              <button onClick={() => setMode('money')}><Ico d="M12 4v16M8 8h6a3 3 0 010 6H9a3 3 0 000 6h7" c="#C9844A" /><span>Dinheiro</span></button>
               <button onClick={() => { ui.close(); ui.open({ type: 'ajuda' }); }}><Ico d="M12 21a9 9 0 110-18 9 9 0 010 18zM12 8v5M12 16v.5" c="#B9566F" /><span>Preciso de ajuda</span></button>
             </div>
           </>

@@ -23,23 +23,21 @@ await step('onboarding', async () => {
   await page.getByRole('button', { name: 'Pôr', exact: true }).click();
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Levantei' }).waitFor();
-  await page.locator('.tree').waitFor();
+  await page.locator('.daylist').waitFor();
 });
 await page.screenshot({ path: `${shots}/0-acordei.png` });
 await step('Levantei leva ao banho', async () => {
   await page.getByRole('button', { name: 'Levantei' }).click();
   await page.getByText(/Acordou às \d{1,2}:\d\d/).waitFor();
-  await page.locator('.tree .or.now', { hasText: 'Banho da manhã' }).waitFor();
+  await page.locator('.daylist .dl.now', { hasText: 'Banho da manhã' }).waitFor();
 });
 await page.screenshot({ path: `${shots}/1-hoje.png` });
-await step('Laranjeira: mudar de lugar (Dormir = por último) e desfazer', async () => {
-  await page.locator('.tree .or.now').click();
-  await page.getByRole('button', { name: 'Mudar de lugar' }).click();
-  await page.locator('.pickbar').waitFor();
-  await page.locator('.tree .or.dm').click();
-  await page.getByText(/Banho da manhã: por último/).waitFor();
+await step('Reorganizar: hoje a partir de agora, com desfazer', async () => {
+  await page.locator('.reorgbtn').click();
+  await page.getByRole('button', { name: /Hoje, a partir de agora/ }).click();
+  await page.getByText('Hoje reorganizado a partir de agora').waitFor();
   await page.getByRole('button', { name: 'Desfazer' }).first().click();
-  await page.locator('.tree .or.now', { hasText: 'Banho da manhã' }).waitFor();
+  await page.locator('.daylist .dl.now', { hasText: 'Banho da manhã' }).waitFor();
 });
 await step('Ver o dia inteiro: remédio e água', async () => {
   await page.getByRole('button', { name: 'Ver o dia inteiro' }).click();
@@ -116,7 +114,7 @@ await step('Mudar horário: atalho +30 min, sem ir para a agenda', async () => {
   await page.getByText('Quando você quer fazer isso?').waitFor();
   await page.getByRole('button', { name: /^\+30 min/ }).click();
   await page.getByRole('button', { name: /^Mudar para \d{1,2}:\d\d$/ }).click();
-  await page.locator('.tree').waitFor();
+  await page.locator('.daylist').waitFor();
 });
 await step('Já fiz', async () => {
   await page.waitForTimeout(300);
@@ -205,33 +203,10 @@ await step('Objetivo com números: verificador de alinhamento', async () => {
   await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
   await page.screenshot({ path: `${shots}/7-mais.png` });
 });
-await step('Finanças: conta, tipo de plantão, meta do mês, compra consciente', async () => {
-  await page.getByText('Dinheiro').click();
-  await page.getByRole('button', { name: '+ Adicionar saldo' }).click();
-  await page.getByPlaceholder(/Nome \(ex\.: Conta corrente\)/).fill('Conta corrente');
-  await page.getByLabel('Saldo atual').fill('3000');
-  await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).click();
-  await page.getByText('R$ 3.000').first().waitFor();
-  await page.getByRole('button', { name: 'Renda' }).click();
-  await page.getByRole('button', { name: '+ Tipo' }).click();
-  await page.getByPlaceholder(/Plantão 12 h/).fill('Plantão 12 h');
-  await page.getByLabel('Valor líquido habitual').fill('1200');
-  await page.getByLabel('Duração (horas)').fill('12');
-  await page.locator('.sheet').getByRole('button', { name: 'Salvar', exact: true }).click();
-  await page.getByRole('button', { name: /Plantão 12 h/ }).first().click();
-  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
-  await page.getByText('Registrado').first().waitFor();
-  await page.screenshot({ path: `${shots}/8-renda.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Compras' }).click();
-  await page.getByRole('button', { name: 'Quero comprar algo' }).click();
-  await page.getByPlaceholder('O quê?').fill('Bolsa');
-  await page.getByLabel('Valor').fill('500');
-  await page.getByText('Livre depois da compra').waitFor();
-  await page.screenshot({ path: `${shots}/9-compra.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Esperar 7 dias' }).click();
+await step('Dinheiro não aparece mais no menu', async () => {
+  if (await page.getByText('Dinheiro', { exact: true }).count()) throw new Error('Dinheiro ainda aparece');
 });
 await step('Estoque: acabando cria compra uma vez', async () => {
-  await page.getByRole('button', { name: 'Voltar' }).click();
   await page.getByText('Remédios e estoque').click();
   await page.getByRole('button', { name: '+ Medicação' }).click();
   await page.getByPlaceholder('Nome').fill('Teste');
@@ -268,7 +243,7 @@ await step('backup exporta arquivo', async () => {
   const path = await dl.path();
   const fs = await import('node:fs');
   const j = JSON.parse(fs.readFileSync(path, 'utf8'));
-  if (j.app !== 'minha-vida' || !j.counts.events || !j.counts.workLogs || !j.counts.objectives) throw new Error('backup incompleto');
+  if (j.app !== 'minha-vida' || !j.counts.events || !j.counts.objectives) throw new Error('backup incompleto');
 });
 await step('dados sobrevivem a recarregar', async () => {
   await page.reload();
@@ -284,7 +259,7 @@ await step('layout de Mac', async () => {
   await p2.getByText('Que horas você quer acordar?').waitFor();
   await p2.getByRole('button', { name: 'Começar' }).click();
   await p2.getByRole('button', { name: 'Levantei' }).click();
-  await p2.locator('.tree').first().waitFor();
+  await p2.locator('.daylist').first().waitFor();
   await p2.getByRole('button', { name: 'Semana', exact: true }).click();
   await p2.getByRole('button', { name: 'Montar hoje' }).first().click();
   for (const t of ['Almoço', 'Jantar', 'Academia', 'Café da manhã']) await p2.locator('.pickgrid button', { hasText: t }).first().click();

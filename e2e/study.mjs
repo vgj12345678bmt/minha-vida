@@ -63,12 +63,12 @@ async function run(name, ctxOpts, time) {
   }
   await step('Hoje: a aula aparece dentro da atividade de agora, sem cartão repetido', async () => {
     await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-    await page.locator('.tree .or', { hasText: 'Tema C1-01' }).first().waitFor();
+    await page.locator('.daylist .dl', { hasText: 'Tema C1-01' }).first().waitFor();
     if (await page.locator('.studyfocus').count()) throw new Error('cartão de estudo repetido na Hoje');
   });
   await step('Estudos mostra uma tarefa por vez', async () => {
     await page.getByRole('button', { name: 'Estudos', exact: true }).click();
-    await page.locator('.studyfocus h2').first().waitFor();
+    await page.locator('.courselist').first().waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-hoje.png`, fullPage: true });
   if (FILE) return ctx.close();
@@ -118,11 +118,12 @@ async function run(name, ctxOpts, time) {
     await page.reload();
     await page.getByRole('button', { name: 'Hoje', exact: true }).click();
     await page.getByRole('button', { name: 'Levantei' }).click();
-    await page.getByText(/Ficaram \d tarefas de ontem/).waitFor();
-    await page.getByRole('button', { name: 'Reorganizar pendências' }).click();
-    await page.getByText(/remarcada/).first().waitFor();
+    await page.locator('.reorgbtn').click();
+    await page.getByText(/tarefas que ficaram de dias anteriores/).waitFor();
+    await page.getByRole('button', { name: /Deixar o resto para outros dias/ }).click();
+    await page.getByText(/redistribuídas até o prazo/).first().waitFor();
     await page.getByRole('button', { name: 'Estudos', exact: true }).click();
-    await page.locator('.studyfocus h2').first().waitFor();
+    await page.locator('.courselist').first().waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-amanha.png`, fullPage: true });
   await step('mapa das metas em Objetivos', async () => {

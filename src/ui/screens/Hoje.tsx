@@ -1,7 +1,7 @@
 import { lowerFirst } from '../../core/text';
 import { FaltaCompletar } from '../components/FaltaCompletar';
 import { EnrolandoSheet, readSeen, writeSeen } from '../components/Enrolando';
-import { RestartStudyCard, StudyCard, StudyNow } from '../components/Study';
+import { RestartStudyCard, StudyNow } from '../components/Study';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { dayMin, formatMinutes, longDate, nowDayMin, h12, t12 } from '../../core/dates';
@@ -15,10 +15,10 @@ import { DaySheet } from '../components/DaySheet';
 import { useUI } from '../ui';
 import { Fazendo } from './Piloto';
 import { computeJar, type JarLayer } from '../../core/jar';
-import { TimeJar, dur as jdur } from '../components/TimeJar';
-import { OrangeTree } from '../components/OrangeTree';
-import { Sheet } from '../components/Sheet';
+import { dur as jdur } from '../components/TimeJar';
 import { fromMin } from '../../core/dates';
+import { DayList } from '../components/DayList';
+import { Sheet } from '../components/Sheet';
 import { setMastheadSub } from '../ui';
 
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -39,8 +39,9 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
   const [reg, setReg] = useState<number | null>(null);
-  const [picking, setPicking] = useState<string | null>(null);
   const [tapped, setTapped] = useState<JarLayer | null>(null);
+  const [reorg, setReorg] = useState(false);
+  const behindN = useLiveQuery(() => db.studyItems.filter((i) => i.status !== 'feito' && i.date < date).count(), [date], 0);
   const [seenKey, setSeenKey] = useState<string | null>(readSeen);
   useEffect(() => {
     const f = () => setShowDay(true);
@@ -112,24 +113,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   void next; void free; void first;
   const jarTitle = jar.free >= 0 ? `Sobram ${jdur(jar.free).replace(' min', ' min')}` : 'Já não cabe tudo hoje';
   setTimeout(() => setMastheadSub('hoje', `${wd}, ${d.getDate()} · página ${doy}`, jarTitle), 0);
-  const tree = (settings.hojeView ?? 'arvore') === 'arvore';
-  const pickL = picking ? jar.layers.find((l) => l.key === picking) : undefined;
-  const onPickTarget = (t?: JarLayer) => {
-    const b = pickL?.block;
-    setPicking(null);
-    if (!b) return;
-    const inside = jar.layers.filter((l) => !l.over && !l.dose && l.block !== b);
-    const at = t ? t.planned - 1 : (inside[inside.length - 1]?.planned ?? jar.nowMin) + 1;
-    const where = t ? `antes de ${lowerFirst(t.title)}` : 'por último';
-    ui.run(() => A.moveBlockTo(date, b.id, fromMin(at)), `${b.title}: ${where}`);
-  };
-  const startPick = (l: JarLayer) => {
-    setTapped(null);
-    if (l.block?.kind === 'fixed') { ui.toast('Esta tem hora marcada. Para mudar, use Mudar horário.'); return; }
-    setPicking(l.key);
-  };
   const onLayer = (l: JarLayer) => {
-    if (tree && !l.dose) { setTapped(l); return; }
+    if (!l.dose) { setTapped(l); return; }
     if (l.dose) { ui.run(async () => A.logDose({ time: l.dose!.time, meds: meds.filter((m) => l.dose!.names.includes(m.name) && m.times.includes(l.dose!.time)) }), `Tomei (${h12(l.dose.time)})`); return; }
     ui.open({ type: 'block', date, blockId: l.block!.id });
   };
@@ -138,25 +123,31 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
       {needsWake && <div className="nowcard wake"><WakeCard date={date} now={now} /></div>}
       {fixedFact && <p className="jarfact">{fixedFact}</p>}
-      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />{tree ? 'O que caiu pode ficar para outro dia. ' : 'O que passou da borda pode ficar para outro dia. '}<button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'recomecar' })}>Reorganizar</button></>}</p>}
-      {tree && picking && pickL && (
-        <div className="pickbar" role="status">
-          <p><b>Mudar de lugar: {pickL.title}</b>Toque em quem vem logo depois. Dormir põe por último.</p>
-          <button className="link" onClick={() => setPicking(null)}>Cancelar</button>
-        </div>
+      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />O que está em cinza não cabe mais hoje.</>}</p>}
+      <DayList jar={jar} sleepLabel={h12(settings.sleepTime)} runningLeftMs={runLeft} onTap={onLayer} />
+      {!needsWake && (jar.layers.length > 0 || behindN > 0) && <button className="btn soft reorgbtn" onClick={() => setReorg(true)}>Reorganizar</button>}
+      {reorg && (
+        <Sheet onClose={() => setReorg(false)} title="Reorganizar">
+          <p className="meta" style={{ margin: '0 0 12px' }}>Nada é cortado. As aulas seguem a ordem dos cursos e nenhum dia fica com o dobro.{behindN > 0 ? ` Inclui ${behindN} ${behindN === 1 ? 'tarefa que ficou' : 'tarefas que ficaram'} de dias anteriores.` : ''}</p>
+          <div className="stack reorg">
+            <button className="btn primary" onClick={() => {
+              setReorg(false);
+              const pairs = jar.layers.filter((l) => !l.over && !l.dose && l.block && !l.running && l.block.kind !== 'fixed' && l.block.kind !== 'anchor').map((l) => [l.block!.id, fromMin(l.begin)] as [string, string]);
+              ui.run(() => A.setStarts(date, pairs), 'Hoje reorganizado a partir de agora');
+            }}><b>Hoje, a partir de agora</b><span className="sub">Uma coisa depois da outra, desde já. O que não couber fica em cinza.</span></button>
+            <button className="btn" onClick={() => {
+              setReorg(false);
+              ui.run(async () => { const r = await A.leaveRestForOtherDays(date); ui.toast(`${r.moved} de estudo redistribuídas até o prazo${r.skipped ? ` · ${r.skipped} outra(s) atividade(s) fora de hoje` : ''}`, r.undo); });
+            }}><b>Deixar o resto para outros dias</b><span className="sub">Hoje fica livre. Aulas e temas se espalham pelos próximos dias, na ordem.</span></button>
+          </div>
+        </Sheet>
       )}
-      {tree
-        ? <OrangeTree jar={jar} sleepLabel={h12(settings.sleepTime)} runningLeftMs={runLeft} picking={picking} onTap={onLayer} onPickTarget={onPickTarget} />
-        : <TimeJar jar={jar} onLayer={onLayer} runningLeftMs={runLeft} />}
       {tapped && tapped.block && (() => { const b = tapped.block!; const fell = tapped.over; return (
         <Sheet onClose={() => setTapped(null)} title={b.title}>
           <p className="meta" style={{ margin: '0 0 12px' }}>{fell ? 'Caiu: não cabe mais hoje.' : `${t12(tapped.begin)} · ${jdur(tapped.duration)}`}</p>
           <div className="stack">
-            {fell
-              ? <button className="btn primary" onClick={() => startPick(tapped)}>Pôr de volta na árvore</button>
-              : !tapped.running && <button className="btn primary" onClick={() => startPick(tapped)}>Mudar de lugar</button>}
             {!tapped.running && <button className="btn" onClick={() => { setTapped(null); ui.run(() => A.finishBlock(date, b.id), `Colhida: ${b.title}`); }}>Já fiz</button>}
-            <button className="btn" onClick={() => { setTapped(null); ui.open({ type: 'move', date, blockId: b.id }); }}>{fell ? 'Plantar em outro dia' : 'Mudar horário ou deixar para outro dia'}</button>
+            <button className="btn" onClick={() => { setTapped(null); ui.open({ type: 'move', date, blockId: b.id }); }}>{fell ? 'Deixar para outro dia' : 'Mudar horário ou deixar para outro dia'}</button>
             <button className="btn ghost" onClick={() => { setTapped(null); ui.open({ type: 'block', date, blockId: b.id }); }}>Mais opções</button>
           </div>
         </Sheet>
@@ -220,7 +211,6 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       {!needsWake && f.missed.length > 0 && !curB && <RetomarCard date={date} missed={f.missed} />}
 
       <RestartStudyCard />
-      {!needsWake && f.kind !== 'night' && <StudyCard date={date} onlyBehind={plan.blocks.some((b) => !!b.studyId)} />}
 
 
       <div className="linkrow">

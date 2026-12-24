@@ -227,14 +227,3 @@ describe('nome curto do curso', () => {
   });
 });
 
-describe('laranjeira: o que apodrece', () => {
-  it('só as do fim do dia, nos últimos 45 min de folga; caídas não contam', async () => {
-    const { rotOf } = await import('../src/ui/components/OrangeTree');
-    const L = (key: string, begin: number, duration: number, over = false) => ({ key, title: key, begin, planned: begin, duration, remaining: duration, running: false, late: false, over });
-    const a = L('a', 600, 60), b = L('b', 660, 60), c = L('c', 720, 60, true);
-    const jar = { layers: [a, b, c], current: a, doneCount: 0, enrolandoMs: 0, overrunMs: 0, atrasoMs: 0, free: -30, finishAt: 780, sleepAt: 750, nowMin: 600 } as never;
-    const r = rotOf(jar);
-    expect(r.get('a')).toBe(0); // agora nunca apodrece
-    expect(r.get('b')).toBeCloseTo(1 - 30 / 45); // folga de 30 min até dormir
-  });
-});

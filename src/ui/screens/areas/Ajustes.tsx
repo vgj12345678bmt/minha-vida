@@ -95,8 +95,6 @@ function RevisaoSemanal({ settings, today }: { settings: Settings; today: string
   const inbox = useLiveQuery(() => db.items.where('state').equals('inbox').count(), [], 0);
   const products = useLiveQuery(() => db.products.filter((p) => p.restock !== 'ok').toArray(), [], []);
   const cycles = useLiveQuery(() => db.cycles.toArray(), [], []);
-  const fm = useLiveQuery(() => db.finMonths.toArray(), [], []);
-  const lastFin = Math.max(0, ...fm.map((m) => m.lastReview ?? 0));
   const dueCycles = cycles.filter((c) => c.stage !== 'ok' || !c.lastDone || addDays(c.lastDone, c.everyDays) <= addDays(today, 7));
   return (
     <div className="stack">
@@ -127,10 +125,6 @@ function RevisaoSemanal({ settings, today }: { settings: Settings; today: string
         <span className="label">Cuidados periódicos</span>
         <div className="ttl" style={{ marginTop: 4 }}>{dueCycles.length ? dueCycles.map((c) => c.name).join(', ') : 'Tudo em dia'}</div>
       </button>
-      <button className="card tap" onClick={() => ui.goPage('financas')}>
-        <span className="label">Financeiro</span>
-        <div className="ttl" style={{ marginTop: 4 }}>{lastFin ? `Última revisão em ${new Date(lastFin).toLocaleDateString('pt-BR')}` : 'Ainda não revisado'}</div>
-      </button>
       <p className="meta">Backup: {settings.lastBackupAt ? `último em ${new Date(settings.lastBackupAt).toLocaleDateString('pt-BR')}` : 'nunca feito'}. Faça em Dados e backup.</p>
     </div>
   );
@@ -144,15 +138,6 @@ function Prefs({ settings }: { settings: Settings }) {
   return (
     <div className="cols">
       <div className="stack">
-        <div className="card stack">
-          <span className="label">Tela Hoje</span>
-          <div className="row" role="group" aria-label="Como ver o dia">
-            {([['arvore', 'Laranjeira'], ['pote', 'Pote']] as const).map(([k, l]) => (
-              <button key={k} className={`chip${(settings.hojeView ?? 'arvore') === k ? ' on' : ''}`} aria-pressed={(settings.hojeView ?? 'arvore') === k}
-                onClick={() => ui.run(() => A.saveSettings({ hojeView: k }), `Hoje como ${l.toLowerCase()}`)}>{l}</button>
-            ))}
-          </div>
-        </div>
         <label className="field"><span>Como o app te chama (opcional)</span><input type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <div className="card stack">
           <span className="label">Desafios do dia</span>
