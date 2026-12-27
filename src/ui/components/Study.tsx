@@ -151,13 +151,16 @@ export function StudyList({ items, onOpen, date, showDate, plain }: { items: Stu
               </button>
               <button className="grow studyrow" onClick={() => onOpen(i)}>
                 <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{i.kind === 'projeto' && i.group ? i.title : taskTitle(i)}</span>
-                <span className="meta">
-                  {i.kind === 'projeto' && i.group ? i.group : !noTime(i) && i.minutes > 0 ? formatMinutes(leftMin(i) || i.minutes) : ''}
-                  {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}
-                  {i.status === 'parcial' ? ' · parcial' : ''}
-                  {showDate ? ` · ${i.undated ? 'sem data' : dayWord(i.date, date)}` : ''}
-                  {i.date !== i.originalDate && !i.undated ? ' · remarcada' : ''}
-                </span>
+                {(() => {
+                  const parts = [
+                    !noTime(i) && i.minutes > 0 ? formatMinutes(leftMin(i) || i.minutes) : '',
+                    i.kind === 'projeto' && subtasks(i).length ? `${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : '',
+                    i.status === 'parcial' ? 'parcial' : '',
+                    showDate ? (i.undated ? 'sem data' : dayWord(i.date, date)) : '',
+                    i.date !== i.originalDate && !i.undated ? 'remarcada' : '',
+                  ].filter(Boolean);
+                  return parts.length ? <span className="meta">{parts.join(' · ')}</span> : null;
+                })()}
               </button>
             </div>
           ))}

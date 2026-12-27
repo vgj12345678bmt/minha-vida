@@ -246,7 +246,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
           {todayStudy.length > 0 && (
             <section>
               <div className="wsh"><h3 className="wh">Sugestões para {word}</h3>{todayMin > 0 && <span>{dur(todayMin)}</span>}</div>
-              <button className="li strong" onClick={() => {
+              <button className="btn" style={{ margin: '6px 0 10px' }} onClick={() => {
                 if (allTodayIn) setBlocks(blocks.filter((b) => !b.studyId || b.status !== 'planned' || !todayStudy.some((i) => i.id === b.studyId)));
                 else setBlocks([...blocks, ...todayStudy.filter((i) => !inDay(i.id)).map(studyBlock)]);
               }}>{allTodayIn ? 'Tirar todos' : 'Escolher todos'}</button>

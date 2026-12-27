@@ -43,7 +43,7 @@ async function run(name, ctxOpts, time) {
     const buf = FILE ? undefined : Buffer.from(JSON.stringify(synthetic()));
     await page.locator('input[type=file][accept*=json]').setInputFiles(FILE ? FILE : { name: 'plano.json', mimeType: 'application/json', buffer: buf });
     await page.getByText(/importados/).waitFor();
-    await page.getByRole('button', { name: 'Copiar meu progresso' }).waitFor();
+    await page.getByRole('button', { name: 'Importar de novo' }).waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-estudos.png`, fullPage: true });
   if (!FILE) {
@@ -120,6 +120,7 @@ async function run(name, ctxOpts, time) {
   await page.screenshot({ path: `${shots}/${name}-mapa.png`, fullPage: true });
   await step('copiar meu progresso', async () => {
     await tab('Estudos').click();
+    await page.getByRole('button', { name: 'Mais', exact: true }).click();
     await page.getByRole('button', { name: 'Copiar meu progresso' }).click();
     await page.getByText(/Progresso copiado|Não consegui copiar/).waitFor();
   });

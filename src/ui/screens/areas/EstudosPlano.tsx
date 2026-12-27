@@ -1,6 +1,7 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
 import { RestartStudyCard } from '../../components/Study';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Collapse } from '../../components/HojeLivro';
 import { addDays, dayWord, formatMinutes, h12, monthName, parseYmd } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
 import { splitTitle, taskTitle, isOpen, leftMin, noTime, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
@@ -74,10 +75,11 @@ function applyFilter(list: StudyItem[], f: Filter, q: string) {
   });
 }
 
-export function EstudosPlano({ today }: { today: string }) {
+export function EstudosPlano({ today, more }: { today: string; more?: ReactNode }) {
   const ui = useUI();
   const { items, meta, ready } = useStudy();
   const [view, setView] = usePersistent<View>('study:view2', 'hoje');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [passOn, setPassOn] = useState(false);
   const [filter, setFilter] = usePersistent<Filter>('study:filter', 'pendentes');
   const [q, setQ] = useState('');
@@ -202,7 +204,7 @@ export function EstudosPlano({ today }: { today: string }) {
             {day.length ? (
               <div className="livro estlist">
                 {[...day].sort((x, y) => Number(!isOpen(x)) - Number(!isOpen(y)) || (x.time ?? '99').localeCompare(y.time ?? '99') || x.date.localeCompare(y.date) || x.order - y.order).map((i) => {
-                  const sub = i.date < today ? `De ${fmt(i.date)}` : i.pergunta ?? splitTitle(i.title).subject ?? i.note ?? (i.topicos?.length ? `${i.topicos.length} subtópicos` : undefined);
+                  const sub = i.date < today ? `De ${fmt(i.date)}` : i.noReflow ? undefined : i.pergunta ?? splitTitle(i.title).subject ?? i.note;
                   const left = i.status === 'parcial' && i.minutesLeft ? i.minutesLeft : i.minutes;
                   return (
                     <div key={i.id} className={`acw${isOpen(i) ? '' : ' fe'}`}>
@@ -223,15 +225,19 @@ export function EstudosPlano({ today }: { today: string }) {
           </div>
         );
       })()}
-      <div className="card">
-        <div className="sf-count">
-          {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
-        </div>
-        <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn small" onClick={copy}>Copiar meu progresso</button>
-          <ImportStudy again />
-        </div>
+      <div className="dayacts2" style={{ margin: '14px 0' }}>
+        <ImportStudy again />
+        <button className="btn" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>{moreOpen ? 'Fechar' : 'Mais'}</button>
       </div>
+      <Collapse open={moreOpen}>
+        <div className="card">
+          <div className="sf-count">
+            {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
+          </div>
+          <button className="btn small" style={{ marginTop: 10 }} onClick={copy}>Copiar meu progresso</button>
+        </div>
+        {more}
+      </Collapse>
       {passOn && <PassOnSheet date={today} onClose={() => setPassOn(false)} />}
       {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={today} onClose={() => setDetail(null)} />}
     </div>
@@ -299,7 +305,7 @@ function ProjChecklist({ items, today, onOpen }: { items: StudyItem[]; today: st
             <div key={d} className={`projday${d === today ? ' now' : ''}${d < today && done(l) < l.length ? ' late' : ''}`}><b>{fmt(d)}</b><span>{done(l)}/{l.length}</span></div>
           ); })}
         </div>
-        <button className="link" style={{ marginTop: 8 }} onClick={() => setShowCats(!showCats)} aria-expanded={showCats}>{showCats ? 'Esconder' : 'Ver'} o progresso por categoria</button>
+        <button className="btn small" style={{ marginTop: 10 }} onClick={() => setShowCats(!showCats)} aria-expanded={showCats}>{showCats ? "Fechar categorias" : "Categorias"}</button>
         {showCats && (
           <div className="projcats">
             {cats.map((c) => { const l = list.filter((i) => (i.area ?? 'Outros') === c); return <div key={c} className="row" style={{ justifyContent: 'space-between' }}><span>{c}</span><span className="meta">{done(l)}/{l.length}</span></div>; })}

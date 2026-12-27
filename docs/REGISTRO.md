@@ -151,3 +151,4 @@ Outras decisões de construção:
 - Laranjeira removida (OrangeTree/treeArt apagados) e a opção "Tela Hoje" sai de Ajustes. Semana sem livros (contagem feito/total). Estudos sem estante (lista de cursos).
 - Dinheiro sai do menu, do +, do Falta completar, de Ver tudo e de Ajustes. Os dados e as páginas continuam guardados.
 - Cores clean: cartões brancos com borda fina.
+- **v18.7 (27/12):** segunda passada de limpeza: casos sem subtítulo na Hoje e em Estudos; entregas do projeto sem a categoria em cada linha (ela já é o título do grupo); Estudos com "Importar de novo" e "Mais" (contagens, Copiar meu progresso, tempo de estudo, cursos; Dúvidas só quando houver); "Escolher todos" e "Categorias" viraram botões; dica do Safari só no iPhone fora do app instalado.

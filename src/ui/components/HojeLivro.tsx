@@ -77,7 +77,7 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
     const it = studies.find((x) => x?.id === b.studyId);
     if (!it) return undefined;
     // caso do cronograma curto: só o nome no dia (os subtópicos ficam ao abrir); entrega do projeto: o grupo
-    if (it.noReflow) return it.topicos?.length ? `${it.topicos.length} subtópicos` : undefined;
+    if (it.noReflow) return undefined;
     if (it.kind === 'projeto' && it.group) return it.group;
     return splitTitle(it.title).subject ?? it.note ?? (it.topicos?.length ? it.topicos.join(' · ') : undefined);
   };

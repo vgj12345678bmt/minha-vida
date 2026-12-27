@@ -29,7 +29,7 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
   const realH = (est?.realMin ?? 0) / 60;
   return (
     <div>
-      <EstudosPlano today={today} />
+      <EstudosPlano today={today} more={<>
       <div className="section"><span className="label">Tempo de estudo e cursos avulsos</span></div>
       <div className="cols">
         <div>
@@ -75,6 +75,7 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
           </div>
         </div>}
       </div>
+      </>} />
       {edit && <CourseSheet c={edit} objectives={objectives} onClose={() => setEdit(null)} />}
     </div>
   );

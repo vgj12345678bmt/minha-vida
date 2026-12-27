@@ -213,7 +213,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
 
       <FaltaCompletar backupOld={backupOld && usedFor3Days} />
 
-      {!isStandalone() && (
+      {!isStandalone() && /iPhone|iPad/.test(navigator.userAgent) && (
         <p className="meta" style={{ marginTop: 18, textAlign: 'center' }}>
           Dica: no Safari, toque em Compartilhar → “Adicionar à Tela de Início” para usar como app.
         </p>
