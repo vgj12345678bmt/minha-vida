@@ -1,6 +1,6 @@
 import { setPrivateExtras } from './phrases';
 // Ações do plano de estudos. Toda escrita devolve um "Desfazer".
-import { closeDay, restartPlan, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
+import { cascadeDay, closeDay, restartPlan, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
 import { resyncStudyDays, type Undo } from './actions';
 import { db } from './db';
 
@@ -11,11 +11,14 @@ async function snapshot(ids: string[]): Promise<Undo> {
   };
 }
 
-export async function importStudyFile(raw: unknown): Promise<{ count: number; study: number; kept: number; undo: Undo }> {
+export async function importStudyFile(raw: unknown, opts: { newDates?: boolean } = {}): Promise<{ count: number; study: number; kept: number; newDates: boolean; undo: Undo }> {
   const f = validateStudyFile(raw);
   const existing = await db.studyItems.toArray();
   const prevMeta = await db.studyMeta.get('main');
-  const merged = mergeStudy(f, existing);
+  // Cronograma novo (gerado depois do que está no app): o que não foi feito passa para as datas novas.
+  const gen = (raw as { generatedAt?: unknown }).generatedAt;
+  const newDates = opts.newDates ?? (typeof gen === 'string' && !!prevMeta && gen > (prevMeta.generatedAt ?? '2026-12-25'));
+  const merged = mergeStudy(f, existing, { newDates });
   const meta: StudyMeta = {
     id: 'main',
     deadline: f.deadline,
@@ -27,6 +30,7 @@ export async function importStudyFile(raw: unknown): Promise<{ count: number; st
     importedAt: Date.now(),
     overloadMin: prevMeta?.overloadMin ?? STUDY_DEFAULT_OVERLOAD,
     courseShort: f.courseShort && typeof f.courseShort === 'object' ? f.courseShort : prevMeta?.courseShort,
+    generatedAt: typeof gen === 'string' ? gen : prevMeta?.generatedAt,
   };
   const ids = new Set(merged.map((i) => i.id));
   const removed = existing.filter((i) => !ids.has(i.id));
@@ -46,6 +50,7 @@ export async function importStudyFile(raw: unknown): Promise<{ count: number; st
     count: merged.length,
     study: merged.filter((i) => i.kind === 'aula' || i.kind === 'avulso').length,
     kept,
+    newDates,
     undo: async () => {
       const now = await db.settings.get('main');
       if (now && prevSettings) await db.settings.put({ ...now, hospital: prevSettings.hospital, phrases: prevSettings.phrases });
@@ -174,4 +179,32 @@ export async function restartStudyPlan(from: string): Promise<Undo> {
   await db.studyItems.bulkPut(next);
   const u2 = await resyncStudyDays();
   return async () => { await db.studyItems.bulkPut(all); await u2(); };
+}
+
+/** Prévia de "Passar para outros dias": como cada dia fica, sem gravar. */
+export async function previewPassOn(date: string) {
+  const all = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  if (!meta) return null;
+  return cascadeDay(all, meta, date);
+}
+
+/** Grava o "Passar para outros dias" que ela aprovou. Desfazível. */
+export async function applyPassOn(date: string): Promise<{ moved: number; undo: Undo }> {
+  const all = await db.studyItems.toArray();
+  const meta = await db.studyMeta.get('main');
+  if (!meta) return { moved: 0, undo: async () => {} };
+  const r = cascadeDay(all, meta, date);
+  const ids = new Set(r.moved.map((m) => m.id));
+  const changed = r.items.filter((i) => ids.has(i.id) || i.skippedOn !== all.find((a) => a.id === i.id)?.skippedOn);
+  await db.studyItems.bulkPut(changed);
+  const u2 = await resyncStudyDays();
+  return {
+    moved: r.moved.length,
+    undo: async () => {
+      const back = new Set(changed.map((c) => c.id));
+      await db.studyItems.bulkPut(all.filter((i) => back.has(i.id)));
+      await u2();
+    },
+  };
 }

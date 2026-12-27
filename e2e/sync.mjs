@@ -20,7 +20,7 @@ const onboard = async (p) => {
   await p.goto(URL);
   await p.getByText('Que horas você quer acordar?').waitFor();
   await p.getByRole('button', { name: 'Começar' }).click();
-  await p.locator('.daylist').waitFor();
+  await p.locator('.livro').waitFor();
 };
 const openSync = async (p) => {
   await p.getByRole('button', { name: 'Menu' }).first().click();
@@ -66,17 +66,15 @@ await step(B, 'Mac: conecta e recebe o que foi feito no iPhone', async () => {
 });
 await B.screenshot({ path: `${shots}/sync-2-mac.png` });
 await step(B, 'Mac muda, iPhone recebe; iPhone muda, Mac recebe', async () => {
-  await B.getByRole('button', { name: 'Menu' }).first().click();
-  await B.getByRole('button', { name: 'Hoje' }).first().click();
-  await B.getByRole('button', { name: 'Ver o dia inteiro' }).click();
-  await B.locator('.watercard').getByRole('button', { name: /^\+ 1/ }).click();
+  await B.locator('.tabbar').getByRole('button', { name: 'Hoje', exact: true }).click();
+  await B.getByRole('button', { name: 'Registrar ou tirar da cabeça' }).click();
+  await B.locator('.qwater').getByRole('button', { name: /^\+1/ }).click();
   await B.getByRole('button', { name: 'Salvar e registrar' }).click();
   await B.getByText(/água/i).first().waitFor();
   await A.locator('.watercard').waitFor({ timeout: 1 }).catch(() => {});
-  await A.getByRole('button', { name: 'Menu' }).first().click();
-  await A.getByRole('button', { name: 'Hoje' }).first().click();
-  await A.getByRole('button', { name: 'Ver o dia inteiro' }).click();
-  await A.locator('.watercard').getByRole('button', { name: /^\+ 1/ }).click();
+  await A.locator('.tabbar').getByRole('button', { name: 'Hoje', exact: true }).click();
+  await A.getByRole('button', { name: 'Registrar ou tirar da cabeça' }).click();
+  await A.locator('.qwater').getByRole('button', { name: /^\+1/ }).click();
   await A.getByRole('button', { name: 'Salvar e registrar' }).click();
   await A.getByText(/água/i).first().waitFor();
   // os dois mudaram ao mesmo tempo: depois de sincronizar, os dois têm as duas águas

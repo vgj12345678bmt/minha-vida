@@ -1,16 +1,17 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
-import { RestartStudyCard, StudyCard } from '../../components/Study';
+import { RestartStudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, dayWord, formatMinutes, parseYmd, weekdayName } from '../../../core/dates';
+import { addDays, dayWord, formatMinutes, monthName, parseYmd } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
-import { expectedBy, isOpen, isStudy, itemsOn, loadOf, progressOf, progressText, viableDays, paceFinish, type StudyItem } from '../../../core/study';
+import { expectedBy, isOpen, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
+import { PassOnSheet } from '../../components/HojeExtras';
 import { useUI } from '../../ui';
 import { setMastheadSub } from '../../ui';
 
-type View = 'cursos' | 'avulsos' | 'projeto' | 'dias';
+type View = 'hoje' | 'cursos' | 'avulsos' | 'projeto';
 type Filter = 'todos' | 'pendentes' | 'essencial' | 'complementar' | 'feitos';
 const FILTERS: [Filter, string][] = [['pendentes', 'Pendentes'], ['todos', 'Todos'], ['essencial', 'Essenciais'], ['complementar', 'Complementares'], ['feitos', 'Feitos']];
 
@@ -36,7 +37,7 @@ export function ImportStudy({ again }: { again?: boolean }) {
     try {
       const raw = JSON.parse(await f.text());
       const r = await S.importStudyFile(raw);
-      ui.toast(`${r.study} temas e ${r.count - r.study} tarefas do projeto e revisões importados${r.kept ? ` · ${r.kept} com progresso preservado` : ''}`, r.undo);
+      ui.toast(r.newDates ? `Cronograma novo: o que faltava passou para as datas novas${r.kept ? ` · ${r.kept} com progresso preservado` : ''}` : `${r.study} temas e ${r.count - r.study} tarefas do projeto e revisões importados${r.kept ? ` · ${r.kept} com progresso preservado` : ''}`, r.undo);
     } catch (e) {
       ui.toast(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Não consegui ler este arquivo.');
     }
@@ -75,20 +76,22 @@ function applyFilter(list: StudyItem[], f: Filter, q: string) {
 export function EstudosPlano({ today }: { today: string }) {
   const ui = useUI();
   const { items, meta, ready } = useStudy();
-  const [view, setView] = usePersistent<View>('study:view', 'projeto');
+  const [view, setView] = usePersistent<View>('study:view2', 'hoje');
+  const [passOn, setPassOn] = useState(false);
   const [filter, setFilter] = usePersistent<Filter>('study:filter', 'pendentes');
   const [q, setQ] = useState('');
   const [openSec, setOpenSec] = usePersistent<string | null>('study:open', null);
   const [detail, setDetail] = useState<StudyItem | null>(null);
-  const [dayOpen, setDayOpen] = useState<string | null>(null);
   const study = useMemo(() => items.filter(isStudy), [items]);
   useEffect(() => {
-    const f = () => { try { setView(JSON.parse(localStorage.getItem('mv:study:view') ?? '"cursos"')); } catch { /* */ } setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 80); };
+    const f = () => { try { setView(JSON.parse(localStorage.getItem('mv:study:view2') ?? '"cursos"')); } catch { /* */ } setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 80); };
     window.addEventListener('mv:study-view', f);
     return () => window.removeEventListener('mv:study-view', f);
   });
   const pn = meta?.goals.find((g) => g.key === 'projeto')?.name;
-  useEffect(() => setMastheadSub('estudos', pn ? `Aulas, avulsos e ${pn}` : 'Aulas e temas avulsos'), [pn]);
+  const endTxt = meta ? `Termina em ${Number(meta.deadline.slice(8))} de ${monthName(Number(meta.deadline.slice(5, 7)) - 1)}` : 'Aulas e temas avulsos';
+  useEffect(() => setMastheadSub('estudos', endTxt), [endTxt]);
+  void pn;
   if (!ready) return null;
   if (!meta || !items.length) return <ImportStudy />;
 
@@ -113,11 +116,6 @@ export function EstudosPlano({ today }: { today: string }) {
         ? meta.groups.map((g) => [g, study.filter((i) => i.kind === 'avulso' && i.group === g).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)])
         : [];
 
-  const books = [
-    ...meta.courses.map((c) => ({ key: c, name: c, list: study.filter((i) => i.course === c), view: 'cursos' as View })),
-    { key: '__avulsos', name: 'Temas avulsos', list: study.filter((i) => i.kind === 'avulso'), view: 'avulsos' as View },
-  ].filter((b) => b.list.length);
-
   const mon = mondayOf(today);
   const inRange = (a: string, z: string) => study.filter((i) => i.date >= a && i.date <= z);
   const cnt = (l: StudyItem[]) => [l.filter((i) => !isOpen(i)).length, l.length] as const;
@@ -130,50 +128,19 @@ export function EstudosPlano({ today }: { today: string }) {
   return (
     <div className="stack">
       <RestartStudyCard />
-      <StudyCard date={today} />
-      <div className="sf-count">
-        {counts.slice(1).map(([l, d, t]) => <div key={l} className="card"><span>{l}</span><b>{d} de {t}</b></div>)}
-      </div>
-      <p className="pace">{fin ? <>Nesse ritmo, você termina em <b>{fmt(fin)}</b>{fin > meta.deadline ? <> (o prazo é {fmt(meta.deadline)})</> : null}.</> : 'Ainda não há histórico suficiente para estimar quando você termina. Depois de alguns dias marcando, a data aparece aqui.'}</p>
-      <div className="card">
-        <div className="newshead"><h2>Cursos</h2></div>
-        <div className="courselist">
-          {books.map((b) => (
-            <button key={b.key} className="courserow" onClick={() => { setView(b.view); setOpenSec(b.view === 'cursos' ? b.key : null); setTimeout(() => document.getElementById('study-sections')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
-              <span>{b.name}</span><span className="meta">{b.list.filter((i) => !isOpen(i)).length} de {b.list.length}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="card">
-        <div className="studyhead">
-          <Ring pct={p.pct} />
-          <div>
-            <span className="label">Até {fmt(meta.deadline)}</span>
-            <div className="ttl" style={{ marginTop: 2 }}>{p.done} de {p.total} temas feitos</div>
-            <div className="meta">{formatMinutes(p.doneMin)} de {formatMinutes(p.min)} · Projeto {rz.filter((i) => !isOpen(i)).length} de {rz.length}</div>
-            <div className="meta">Pelo plano original, até hoje seriam {exp}%.</div>
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn small primary" onClick={copy}>Copiar meu progresso</button>
-          <ImportStudy again />
-        </div>
-      </div>
-
       <div className="seg" role="tablist" id="study-sections">
-        {(['projeto', 'dias', 'cursos', 'avulsos'] as View[]).map((v) => (
-          <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ cursos: 'Cursos', avulsos: 'Avulsos', projeto: 'Projeto', dias: 'Dias' }[v]}</button>
+        {(['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).map((v) => (
+          <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ hoje: 'Hoje', cursos: 'Cursos', avulsos: 'Avulsos', projeto: pn ?? 'Projeto' }[v]}</button>
         ))}
       </div>
       <p className="meta tabhelp">{{
+        hoje: 'O que é de hoje, na ordem. Toque para marcar, parar ou passar para outro dia.',
         projeto: 'As tarefas do seu projeto, em ordem: planejar, aplicar e executar.',
-        dias: 'O que cai em cada dia até o prazo. Toque num dia para ver as aulas e temas dele.',
         cursos: 'As aulas de cada curso, na ordem do curso. Os filtros e a busca valem só aqui e em Avulsos.',
         avulsos: 'Temas soltos, sem curso. Ficam de preferência no dia das aulas do mesmo assunto.',
       }[view]}</p>
 
-      {view !== 'dias' && view !== 'projeto' && (
+      {(view === 'cursos' || view === 'avulsos') && (
         <>
           <div className="chips scroll">
             {FILTERS.map(([k, l]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}
@@ -226,29 +193,28 @@ export function EstudosPlano({ today }: { today: string }) {
         </div>
       )}
 
-      {view === 'dias' && (
-        <div className="card">
-          <p className="meta" style={{ marginTop: 0 }}>Carga que falta em cada dia até o prazo. Dias acima de {formatMinutes(meta.overloadMin)} aparecem como cheios: nada é escondido.</p>
-          {viableDays(meta, today).map((d) => {
-            const day = itemsOn(items, d);
-            const total = day.reduce((s, i) => s + i.minutes, 0);
-            const left = loadOf(items, d);
-            const over = left > meta.overloadMin;
-            const max = Math.max(total, meta.overloadMin, 1);
-            return (
-              <div key={d}>
-                <button className={`daybar${over ? ' over' : ''}`} onClick={() => setDayOpen(dayOpen === d ? null : d)}>
-                  <span className="d">{d === today ? 'Hoje' : `${weekdayName(d).slice(0, 3)} ${fmt(d)}`}</span>
-                  <span className="bar2"><i style={{ width: `${((total - left) / max) * 100}%` }} /><i className="p" style={{ width: `${(left / max) * 100}%` }} /></span>
-                  <span className="n">{formatMinutes(left)}{over ? ' · cheio' : ''}</span>
-                </button>
-                {dayOpen === d && <div style={{ padding: '6px 0 10px' }}><StudyList items={day} onOpen={setDetail} date={today} /></div>}
-              </div>
-            );
-          })}
-          {items.some((i) => isOpen(i) && i.date < today) && <p className="note">Há tarefas de dias anteriores ainda pendentes. Use "Reorganizar pendências" na tela Hoje.</p>}
+      {view === 'hoje' && (() => {
+        const day = itemsOn(items, today);
+        const open = day.filter(isOpen);
+        return (
+          <div className="card">
+            {day.length ? <StudyList items={day} onOpen={setDetail} date={today} /> : <p className="meta">Nada do plano para hoje.</p>}
+            {open.length > 0 && <p className="pace">Falta {formatMinutes(open.reduce((s2, i) => s2 + i.minutes, 0))}{fin ? <> · nesse ritmo, você termina em <b>{fmt(fin)}</b></> : null}</p>}
+            {open.length > 0 && <button className="li" onClick={() => setPassOn(true)}>Passar o que falta</button>}
+          </div>
+        );
+      })()}
+      <div className="card">
+        <div className="sf-count">
+          {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
         </div>
-      )}
+        <div className="meta" style={{ marginTop: 6 }}>{p.done} de {p.total} temas · {formatMinutes(p.doneMin)} de {formatMinutes(p.min)}{rz.length ? ` · ${pn ?? 'Projeto'} ${rz.filter((i) => !isOpen(i)).length} de ${rz.length}` : ''}. Pelo plano original, até hoje seriam {exp}%.</div>
+        <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn small" onClick={copy}>Copiar meu progresso</button>
+          <ImportStudy again />
+        </div>
+      </div>
+      {passOn && <PassOnSheet date={today} onClose={() => setPassOn(false)} />}
       <p className="meta" style={{ textAlign: 'center' }}>Plano importado em {fmt(new Date(meta.importedAt).toISOString().slice(0, 10))} · {dayWord(today, today)}</p>
       {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={today} onClose={() => setDetail(null)} />}
     </div>

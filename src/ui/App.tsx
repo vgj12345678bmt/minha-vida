@@ -57,10 +57,10 @@ function Shell({ settings }: { settings: Settings }) {
         {([
           ['hoje', 'Hoje', <IconSun key="i" />],
           ['semana', 'Semana', <IconCal key="i" />],
-          ['objetivos', 'Objetivos', <IconFlag key="i" />],
           ['mais', 'Estudos', <IconBook key="i" />],
+          ['objetivos', 'Objetivos', <IconFlag key="i" />],
         ] as [Tab, string, React.ReactNode][]).flatMap(([k, label, icon]) => [
-          k === 'objetivos' && (
+          k === 'mais' && (
             <button key="plus" className="plus" aria-label="Registrar ou tirar da cabeça" onClick={() => ui.open({ type: 'capture' })}>
               <IconPlus /><span>Tirar da cabeça</span>
             </button>
@@ -73,7 +73,7 @@ function Shell({ settings }: { settings: Settings }) {
       </nav>
       {o?.type === 'capture' && (o.dump ? <CaptureSheet kind={o.kind} context={o.context} dump /> : <QuickSheet settings={settings} kind={o.kind} context={o.context} money={o.money} />)}
       {o?.type === 'late' && <LateSheet date={o.date} />}
-      {o?.type === 'montar' && <MontarSheet date={o.date} settings={settings} />}
+      {o?.type === 'montar' && <MontarSheet date={o.date} settings={settings} step={o.step} />}
       {o?.type === 'move' && <MoveSheet date={o.date} blockId={o.blockId} settings={settings} />}
       {o?.type === 'done' && <DoneOverlay date={o.date} blockId={o.blockId} />}
       {o?.type === 'ajuda' && <AjudaSheet settings={settings} date={today} initial={o.mode} />}
@@ -115,7 +115,6 @@ function secOf(tab: Tab, page: string | null): string {
   return n === 'Cuidar de mim' ? 'cuidar' : n === 'Dinheiro' ? 'dinheiro' : k || 'tudo';
 }
 
-const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 /** Cabeçalho: Menu, onde ela está e o relógio do dia. */
@@ -135,9 +134,9 @@ function TopBar({ today, settings }: { today: string; settings: Settings }) {
   let title: string;
   let sub: string;
   if (ui.tab === 'hoje') { title = subs.hoje?.title ?? `${WEEK[d.getDay()]}, ${d.getDate()}`; sub = subs.hoje?.sub ?? `${WEEK[d.getDay()]}, ${d.getDate()} · página ${doy}`; }
-  else if (ui.tab === 'semana') { title = 'Semana'; sub = subs.semana?.sub ?? ''; }
-  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = subs.objetivos?.sub ?? `em ${MONTHS[d.getMonth()]}`; }
-  else if (k === 'estudos') { title = 'Estudos'; sub = subs.estudos?.sub ?? 'Aulas e temas avulsos'; }
+  else if (ui.tab === 'semana') { title = subs.semana?.title ?? 'Semana'; sub = subs.semana?.sub ?? 'Toque em um dia para abrir'; }
+  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = 'As bandeiras andam com você'; }
+  else if (k === 'estudos') { title = subs.estudos?.title ?? 'Estudos'; sub = subs.estudos?.sub ?? 'Aulas e temas avulsos'; }
   else if (PAGE_NAME[k]) { const [a, b] = PAGE_NAME[k]; title = b ?? a; sub = b ? a : 'Menu'; }
   else { title = 'Tudo'; sub = 'todas as seções'; }
   return (

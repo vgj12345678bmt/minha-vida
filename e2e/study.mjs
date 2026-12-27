@@ -38,8 +38,7 @@ async function run(name, ctxOpts, time) {
     if (!FILE) await page.getByRole('button', { name: 'Levantei' }).click();
   });
   await step('importar o plano pelo arquivo', async () => {
-    await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
-    await page.getByRole('button', { name: /Estudos/ }).first().click();
+    await page.locator('.tabbar').getByRole('button', { name: 'Estudos', exact: true }).click();
     await page.getByText('Importar meu plano').waitFor();
     const buf = FILE ? undefined : Buffer.from(JSON.stringify(synthetic()));
     await page.locator('input[type=file][accept*=json]').setInputFiles(FILE ? FILE : { name: 'plano.json', mimeType: 'application/json', buffer: buf });
@@ -53,88 +52,73 @@ async function run(name, ctxOpts, time) {
       await page.getByText(/8 temas e 3 tarefas/).waitFor();
     });
     await step('filtros e classificação', async () => {
-      await page.getByRole('button', { name: 'Avulsos', exact: true }).click();
+      await page.locator('.seg').getByRole('button', { name: 'Avulsos', exact: true }).click();
       await page.getByText('Grupo A').first().click();
       await page.locator('.studyrow', { hasText: 'Tema AV-01' }).first().waitFor();
-      await page.getByRole('button', { name: 'Dias', exact: true }).click();
-      await page.getByText('Hoje').first().waitFor();
-      await page.getByRole('button', { name: 'Cursos', exact: true }).click();
+      await page.locator('.seg').getByRole('button', { name: 'Cursos', exact: true }).click();
+      await page.locator('.seg').getByRole('button', { name: 'Hoje', exact: true }).click();
+      await page.locator('.studyrow', { hasText: 'Tema C1-01' }).first().waitFor();
     });
   }
-  await step('Hoje: a aula aparece dentro da atividade de agora, sem cartão repetido', async () => {
-    await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-    await page.locator('.daylist .dl', { hasText: 'Tema C1-01' }).first().waitFor();
-    if (await page.locator('.studyfocus').count()) throw new Error('cartão de estudo repetido na Hoje');
-  });
-  await step('Estudos mostra uma tarefa por vez', async () => {
-    await page.getByRole('button', { name: 'Estudos', exact: true }).click();
-    await page.locator('.courselist').first().waitFor();
+  const tab = (n) => page.locator('.tabbar').getByRole('button', { name: n, exact: true });
+  await step('Hoje: nada entra sozinho; Montar meu dia traz a aula e as anteriores do curso', async () => {
+    await tab('Hoje').click();
+    await page.locator('.livro').waitFor();
+    if (await page.locator('.acw', { hasText: 'Tema C1-01' }).count()) throw new Error('aula entrou sozinha no dia');
+    await page.getByRole('button', { name: 'Montar meu dia' }).first().click();
+    const wz = page.locator('.wz');
+    await wz.getByRole('button', { name: 'Não', exact: true }).click();
+    await wz.getByRole('button', { name: 'Continuar' }).click();
+    await wz.getByRole('button', { name: 'Continuar' }).click();
+    await wz.locator('.opt', { hasText: 'Tema C1-02' }).first().click();
+    await wz.getByRole('button', { name: 'Continuar' }).click();
+    await wz.getByRole('button', { name: 'Continuar' }).click();
+    await wz.getByText('Tema C1-01').first().waitFor();
+    await wz.getByRole('button', { name: 'Está pronto' }).click();
+    await page.locator('.acw', { hasText: 'Tema C1-01' }).first().waitFor();
+    await page.locator('.acw', { hasText: 'Tema C1-02' }).first().waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-hoje.png`, fullPage: true });
   if (FILE) return ctx.close();
-  await step('Parei aqui guarda o ponto', async () => {
-    await page.locator('.studyfocus').getByRole('button', { name: 'Parei aqui' }).click();
+  await step('Estudos › Hoje: Parei aqui guarda o ponto', async () => {
+    await tab('Estudos').click();
+    await page.locator('.seg').getByRole('button', { name: 'Hoje', exact: true }).click();
+    await page.locator('.studyrow', { hasText: 'Tema C1-01' }).first().click();
+    await page.getByRole('button', { name: 'Parei aqui' }).click();
     await page.getByRole('button', { name: 'Prática', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await page.getByText(/Retomar de: Prática/).waitFor();
-  });
-  await step('Não fiz passa para a próxima, sem concluir', async () => {
-    await page.locator('.studyfocus').getByRole('button', { name: 'Não fiz' }).click();
-    await page.locator('.studyfocus h2', { hasText: 'Tema C1-02' }).waitFor();
+    await page.getByText(/(Parei em|Retomar de): Prática/).first().waitFor();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).last().click().catch(() => {});
   });
   await step('Feito + Desfazer', async () => {
-    await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
-    await page.locator('.studyfocus h2', { hasText: 'Tema C1-03' }).waitFor();
+    await page.locator('.studyli', { hasText: 'Tema C1-01' }).first().locator('.check').click();
+    await page.locator('.studyli.done', { hasText: 'Tema C1-01' }).first().waitFor();
     await page.locator('.toast').getByRole('button', { name: 'Desfazer' }).click();
-    await page.locator('.studyfocus h2', { hasText: 'Tema C1-02' }).waitFor();
-  });
-  await step('Projeto: Enviei ao Codex sugere um avulso curto', async () => {
-    await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
-    await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
-    await page.locator('.studyfocus').getByRole('button', { name: 'Feito', exact: true }).click();
-    await page.locator('.studyfocus h2', { hasText: 'Codex 1A: Conferir a entrega' }).waitFor();
-    await page.getByRole('button', { name: 'Enviei ao Codex' }).click();
-    await page.getByText('Enquanto o Codex trabalha').waitFor();
+    await page.locator('.studyli:not(.done)', { hasText: 'Tema C1-01' }).first().waitFor();
   });
   await step('projeto: nome com assunto, passos marcáveis e horário', async () => {
-    await page.getByRole('button', { name: /Ver o resto do dia/ }).click();
-    await page.locator('.studyrow', { hasText: 'Papéis: Primeiro papel' }).click();
+    await page.locator('.studyrow', { hasText: 'Papéis: Primeiro papel' }).first().click();
     await page.getByRole('button', { name: 'Conferir a parte A' }).click();
     await page.getByText(/Parcial · faltam 10 min/).waitFor();
     await page.locator('.sheet input[type=time]').fill('15:30');
     await page.getByText(/PP01 às 15:30/).waitFor();
     await page.getByRole('button', { name: 'Fechar', exact: true }).last().click();
-    await page.getByRole('button', { name: /Recolher o resto do dia/ }).click();
   });
-  await step('resto do dia recolhido e detalhe do tema', async () => {
-    await page.getByRole('button', { name: /Ver o resto do dia/ }).click();
-    await page.getByText('Complementares').first().waitFor();
-    await page.locator('.studyrow', { hasText: 'Tema AV-02' }).click();
-    await page.getByText('Prevista para 21/12').waitFor();
-    await page.getByRole('button', { name: 'Fechar', exact: true }).last().click();
+  await step('Passar o que falta: mostra como fica e só muda depois de aprovar', async () => {
+    await page.getByRole('button', { name: 'Passar o que falta' }).click();
+    await page.getByRole('button', { name: 'Aprovar' }).waitFor();
+    await page.screenshot({ path: `${shots}/${name}-passar.png` });
+    await page.getByRole('button', { name: 'Aprovar' }).click();
+    await page.getByText(/para outros dias/).first().waitFor();
   });
-  await step('dia seguinte: pendências continuam e Reorganizar remarca', async () => {
-    await page.clock.runFor(24 * 3600 * 1000);
-    await page.reload();
-    await page.getByRole('button', { name: 'Hoje', exact: true }).click();
-    await page.getByRole('button', { name: 'Levantei' }).click();
-    await page.locator('.reorgbtn').click();
-    await page.getByText(/tarefas que ficaram de dias anteriores/).waitFor();
-    await page.getByRole('button', { name: /Deixar o resto para outros dias/ }).click();
-    await page.getByText(/redistribuídas até o prazo/).first().waitFor();
-    await page.getByRole('button', { name: 'Estudos', exact: true }).click();
-    await page.locator('.courselist').first().waitFor();
-  });
-  await page.screenshot({ path: `${shots}/${name}-amanha.png`, fullPage: true });
   await step('mapa das metas em Objetivos', async () => {
-    await page.getByRole('button', { name: 'Objetivos', exact: true }).click();
+    await tab('Objetivos').click();
     await page.locator('.goallist').getByText('Meta de estudo').first().waitFor();
-    await page.locator('.goallist').getByText(/temas/).first().waitFor();
     await page.locator('.goalscene').waitFor();
   });
   await page.screenshot({ path: `${shots}/${name}-mapa.png`, fullPage: true });
   await step('copiar meu progresso', async () => {
-    await page.locator('.goallist').getByText('Meta de estudo').first().click();
+    await tab('Estudos').click();
     await page.getByRole('button', { name: 'Copiar meu progresso' }).click();
     await page.getByText(/Progresso copiado|Não consegui copiar/).waitFor();
   });

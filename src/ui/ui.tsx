@@ -15,7 +15,7 @@ export type Overlay =
   | { type: 'block'; date: string; blockId: string }
   | { type: 'priority'; date: string }
   | { type: 'water' }
-  | { type: 'montar'; date: string }
+  | { type: 'montar'; date: string; step?: number }
   | null;
 
 /** Páginas dentro de Minha Vida (ex.: 'financas', 'objetivos'). */

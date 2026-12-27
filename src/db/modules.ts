@@ -36,6 +36,8 @@ export async function remove(table: Tbl, id: string): Promise<Undo> {
 export async function ensureChallenges(date: string): Promise<Challenge[]> {
   const existing = await db.challenges.where('date').equals(date).toArray();
   if (existing.length) return existing;
+  // v18: nada entra sozinho; o desafio é escolhido em "Montar meu dia"
+  if ((await getSettings())?.dayMode !== 'modelo') return [];
   const s = await getSettings();
   const max = s?.challengesPerDay ?? 3;
   if (max <= 0) return [];
@@ -325,3 +327,26 @@ export async function setStartFree(month: string, startFree: number) {
 }
 
 export type { FinAccount, FinBill, FinBucket, Wish, CareRoutine, Ficha, Course, Product, CareCycle };
+
+/** Sugestões de desafio para escolher (não grava nada). */
+export async function suggestChallenges(date: string, max = 6): Promise<{ text: string; area?: string; objectiveId?: string }[]> {
+  const s = await getSettings();
+  const plan = await ensurePlan(date, false);
+  const objectives = await db.objectives.toArray();
+  const recent = (await db.challenges.where('date').between(addDays(date, -3), date).toArray()).map((c) => c.text);
+  const custom = (s?.challengeAreas ?? []).map((t) => ({ text: t, area: 'Meus desafios' }));
+  return pickChallenges(date, plan, objectives, recent, max, custom);
+}
+
+/** Ela escolheu estes desafios para o dia (troca os que estavam em aberto). Desfazível. */
+export async function setDayChallenges(date: string, list: { text: string; area?: string; objectiveId?: string }[]): Promise<Undo> {
+  const before = await db.challenges.where('date').equals(date).toArray();
+  const keep = before.filter((c) => c.state !== 'open');
+  const keepText = new Set(keep.map((c) => c.text));
+  await db.challenges.bulkDelete(before.filter((c) => c.state === 'open').map((c) => c.id));
+  await db.challenges.bulkPut(list.filter((c) => !keepText.has(c.text)).map((c) => ({ ...c, id: newId(), date, state: 'open' as const })));
+  return async () => {
+    await db.challenges.where('date').equals(date).delete();
+    await db.challenges.bulkPut(before);
+  };
+}

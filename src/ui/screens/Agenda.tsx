@@ -5,7 +5,7 @@ import { actionProgress } from '../../core/objplan';
 import type { Category, DayPlan, PlanBlock, Settings } from '../../core/types';
 import { visibleBlocks } from '../../core/plan';
 import { CAT_COLOR } from '../colors';
-import { blockColor, hoursText, IdxRow } from '../components/Book';
+import { hoursText } from '../components/Book';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { IconBack, IconCheck } from '../icons';
@@ -13,10 +13,9 @@ import { useNow } from '../hooks';
 import { useUI } from '../ui';
 import { setMastheadSub } from '../ui';
 import { DayTimeline } from '../components/DayTimeline';
-import { Challenges } from '../components/Challenges';
+import { Collapse } from '../components/HojeLivro';
 import { NumInput } from '../components/NumInput';
 
-const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WDL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
 
@@ -27,6 +26,8 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
   const [editing, setEditing] = useState<string | null>(null);
   const setDate = (d: string) => { setPicked(d); setEditing(null); };
   const [month, setMonth] = useState(false);
+  const [openDays, setOpenDays] = useState<string[]>([today]);
+  const studyDays = useLiveQuery(async () => (await db.studyMeta.get('main'))?.days, []);
   const week = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(date), i));
   const editDay = editing === date || (ui.day === date && !picked);
   const plans = useLiveQuery(async () => {
@@ -36,7 +37,7 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
   const range = `${Number(week[0].slice(8))}${week[0].slice(5, 7) !== week[6].slice(5, 7) ? ` de ${monthName(parseYmd(week[0]).getMonth())}` : ''} a ${Number(week[6].slice(8))} de ${monthName(parseYmd(week[6]).getMonth())}`;
 
 
-  useEffect(() => setMastheadSub('semana', range), [range]);
+  useEffect(() => setMastheadSub('semana', 'Toque em um dia para abrir', range), [range]);
   return (
     <div>
       {month ? (
@@ -47,50 +48,49 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
       ) : (
         <div className="cols">
           <div>
-            <div className="shelf7" role="tablist" aria-label="Dias da semana">
+            <div className="semana">
               {week.map((d, i) => {
                 const p = plans?.[i];
                 const bl = p ? visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside) : [];
+                const on = openDays.includes(d);
+                const done = bl.filter((x) => x.status === 'done').length;
+                const hol = studyDays?.find((x) => x.date === d)?.holiday;
+                const right = d === today ? 'hoje' : hol ? hol : bl.length ? (d < today ? `${done} de ${bl.length}` : `${bl.length} ${bl.length === 1 ? 'item' : 'itens'}`) : d < today ? 'sem registro' : 'livre';
+                const free = p ? freeAll(p, settings) : 0;
                 return (
-                  <button key={d} role="tab" aria-selected={d === date} className={`wkcol${d === date ? ' on' : ''}${d === today ? ' today' : ''}`} onClick={() => setDate(d)} aria-label={`${longDate(d)}${d === today ? ', hoje' : ''}`}>
-                    <span className="wd">{d === today ? 'Hoje' : WD[parseYmd(d).getDay()]}</span>
-                    <span className="dn">{Number(d.slice(8))}</span>
-                    <span className="cnt">{bl.length ? `${bl.filter((x) => x.status === 'done').length}/${bl.length}` : '–'}</span>
-                  </button>
+                  <section key={d} className={`bd wk${d === today ? ' hoje p-manha' : ''}`}>
+                    <button className="tt" aria-expanded={on} onClick={() => { setOpenDays(on ? openDays.filter((x) => x !== d) : [...openDays, d]); setPicked(d); setEditing(null); }} style={d === today ? { ['--fr' as string]: '100%' } : undefined}>
+                      <b>{WDL[parseYmd(d).getDay()].replace(/^./, (c) => c.toUpperCase())}</b>
+                      <small>{Number(d.slice(8))}</small>
+                      <span>{right}</span>
+                    </button>
+                    <Collapse open={on}>
+                      {p && (
+                        <div className="ct">
+                          {bl.length > 0 && <p className="pace">{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</p>}
+                          {bl.map((b) => (
+                            <div key={b.id} className={`wkr${b.status === 'done' ? ' fe' : ''}`}>
+                              <button className="ckb" aria-label={b.status === 'done' ? `Desmarcar ${b.title}` : `Marcar ${b.title} como feito`}
+                                onClick={() => ui.run(async () => { if (p.preview) await A.ensurePlan(d, true); return b.status === 'done' ? A.reopenBlock(d, b.id) : A.finishBlock(d, b.id); }, b.status === 'done' ? `Desmarcado: ${b.title}` : `Feito: ${b.title}`)}>
+                                <span className="ck">{b.status === 'done' && <IconCheck />}</span>
+                              </button>
+                              <button className="wkn" onClick={() => (p.preview ? setEditing(d) : ui.open({ type: 'block', date: d, blockId: b.id }))}>{b.title}</button>
+                              <span className="wkh">{h12(b.start)}</span>
+                            </div>
+                          ))}
+                          {!bl.length && <p className="quiet">Dia livre.</p>}
+                          {d >= today && <button className="li strong" onClick={() => ui.open({ type: 'montar', date: d })}>{d === today ? 'Montar hoje' : d === addDays(today, 1) ? 'Montar amanhã' : 'Montar este dia'}</button>}
+                          <div className="opts row" style={{ gap: '0 16px' }}>
+                            <button className="li" onClick={() => setEditing(d)}>Reorganizar este dia</button>
+                            {d >= today && <button className="li" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
+                          </div>
+                        </div>
+                      )}
+                    </Collapse>
+                  </section>
                 );
               })}
             </div>
-            {week.map((d, i) => {
-              const p = plans?.[i];
-              const on = d === date;
-              if (!on) return null;
-              const free = p ? freeAll(p, settings) : 0;
-              return (
-                <div key={d} className={`wday on${d === today ? ' today' : ''}`}>
-                  <div className="wopenhead">
-                    <h2>{d === today ? 'Hoje, ' : ''}{WDL[parseYmd(d).getDay()]}{d === today ? '' : ` ${Number(d.slice(8))}`}</h2>
-                    <span>{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</span>
-                  </div>
-                  {on && p && !editDay && (
-                      <div className="idx wlist">
-                        {visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside).map((b) => (
-                          <IdxRow key={b.id} color={blockColor(b)} name={b.title} end={h12(b.start)} done={b.status === 'done'}
-                            onClick={() => (p.preview ? setEditing(d) : ui.open({ type: 'block', date: d, blockId: b.id }))}
-                            after={<button className={`check${b.status === 'done' ? ' on' : ''}`} aria-label={b.status === 'done' ? `Desmarcar ${b.title}` : `Marcar ${b.title} como feito`}
-                              onClick={() => ui.run(async () => { if (p.preview) await A.ensurePlan(d, true); return b.status === 'done' ? A.reopenBlock(d, b.id) : A.finishBlock(d, b.id); }, b.status === 'done' ? `Desmarcado: ${b.title}` : `Feito: ${b.title}`)}>
-                              {b.status === 'done' && <IconCheck />}</button>} />
-                        ))}
-                        {!visibleBlocks(p).some((b) => b.category !== 'sono') && <p className="empty">Dia livre.</p>}
-                        {d >= today && <button className="btn soft montarbtn" onClick={() => ui.open({ type: 'montar', date: d })}>{d === today ? 'Montar hoje' : d === addDays(today, 1) ? 'Montar amanhã' : 'Montar este dia'}</button>}
-                        <div className="quietrow" style={{ justifyContent: 'flex-start', gap: 4 + 'px 22px' }}>
-                          <button className="link" onClick={() => setEditing(d)}>Reorganizar este dia</button>
-                          {d >= today && <button className="link" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
-                        </div>
-                      </div>
-                    )}
-                </div>
-              );
-            })}
             <div className="row" style={{ justifyContent: 'space-between', margin: '10px 4px 0' }}>
               <button className="link" onClick={() => setDate(addDays(date, -7))}>‹ Semana anterior</button>
               <button className="link" onClick={() => setMonth(true)}>Mês</button>
@@ -110,7 +110,6 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
               </>
             )}
             <WeekGoals date={date} />
-            {date === today && <Challenges date={date} />}
             <p className="meta" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Menu › Ajustes › Modelos de dia.</p>
           </div>
         </div>

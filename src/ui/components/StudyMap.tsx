@@ -7,7 +7,7 @@ import { useStudy } from './Study';
 
 function openStudy(view: string, sec: string | null) {
   try {
-    localStorage.setItem('mv:study:view', JSON.stringify(view));
+    localStorage.setItem('mv:study:view2', JSON.stringify(view === 'dias' ? 'hoje' : view));
     localStorage.setItem('mv:study:open', JSON.stringify(sec));
   } catch {
     /* sem armazenamento: abre na visão padrão */

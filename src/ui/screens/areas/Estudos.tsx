@@ -7,7 +7,6 @@ import type { Course, Settings } from '../../../core/types';
 import * as A from '../../../db/actions';
 import { db } from '../../../db/db';
 import * as M from '../../../db/modules';
-import { PageHead } from '../../components/PageHead';
 import { Sheet } from '../../components/Sheet';
 import { useUI } from '../../ui';
 import { EstudosPlano } from './EstudosPlano';
@@ -30,7 +29,6 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
   const realH = (est?.realMin ?? 0) / 60;
   return (
     <div>
-      <PageHead title="Estudos" sub="Executar, pausar e retomar. O conteúdo fica nos seus cursos." />
       <EstudosPlano today={today} />
       <div className="section"><span className="label">Tempo de estudo e cursos avulsos</span></div>
       <div className="cols">

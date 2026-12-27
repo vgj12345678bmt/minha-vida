@@ -4,13 +4,20 @@ import { registerSW } from 'virtual:pwa-register';
 import { liveQuery } from 'dexie';
 import { App } from './ui/App';
 import { db } from './db/db';
-import { setCourseShort } from './core/study';
+import { projectNameOf, setCourseShort } from './core/study';
 import { startAutoPush } from './sync/push';
 import { startAutoSync, SYNC_URL } from './sync/sync';
 import '@fontsource/figtree/latin-400.css';
 import '@fontsource/figtree/latin-500.css';
 import '@fontsource/figtree/latin-600.css';
 import '@fontsource/figtree/latin-700.css';
+import '@fontsource/dm-sans/latin-400.css';
+import '@fontsource/dm-sans/latin-500.css';
+import '@fontsource/dm-sans/latin-600.css';
+import '@fontsource/dm-sans/latin-700.css';
+import '@fontsource/dm-serif-display/latin-400.css';
+import '@fontsource/courier-prime/latin-400.css';
+import '@fontsource/courier-prime/latin-700.css';
 import './ui/styles.css';
 
 // Funciona offline depois da primeira abertura; atualiza sozinho quando há versão nova.
@@ -38,4 +45,4 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // Nomes curtos dos cursos (do arquivo privado) para "ATB · Aula 1".
-liveQuery(() => db.studyMeta.get('main')).subscribe({ next: (m) => setCourseShort(m?.courseShort), error: () => {} });
+liveQuery(() => db.studyMeta.get('main')).subscribe({ next: (m) => setCourseShort(m?.courseShort, projectNameOf(m)), error: () => {} });

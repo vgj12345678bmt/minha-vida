@@ -1,7 +1,7 @@
 // Camada de ações: cada ação do app existe uma única vez aqui.
 // Os botões usam estas funções; no futuro, o assistente usará as mesmas.
 import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd, toMin } from '../core/dates';
-import { blockedByCourseOrder, enforceCourseOrder, setCourseShort, taskTitle } from '../core/study';
+import { blockedByCourseOrder, enforceCourseOrder, projectNameOf, setCourseShort, taskTitle } from '../core/study';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
@@ -75,9 +75,8 @@ export async function ensurePlan(date: string, persist?: boolean): Promise<DayPl
     if (s0 && (s0.dayMode ?? 'zero') === 'zero' && existing.templateId !== 'zero' && !existing.adjusted
       && date >= logicalDate(Date.now(), s0.dayStartHour) && existing.blocks.every((x) => x.status === 'planned')
       && !(await db.events.where('date').equals(date).filter((e) => e.type !== 'seen').count())) {
+      // v18: nada entra sozinho no dia (estudos e objetivos viram sugestões em Montar meu dia); compromisso com hora fica.
       const z = zeroPlan(date, s0);
-      await syncStudyBlocks(z, s0);
-      for (const o of await db.objectives.toArray()) insertObjectiveBlocks(z, o, s0.dayStartHour);
       for (const a of await db.appts.where('date').equals(date).toArray()) insertApptBlocks(z, a, s0.dayStartHour);
       if (existing.preview) z.preview = true;
       if (persist !== false) await putPlanSafe(z);
@@ -115,8 +114,7 @@ export async function ensurePlan(date: string, persist?: boolean): Promise<DayPl
   }
   const appts = await db.appts.where('date').equals(date).toArray();
   for (const a of appts) insertApptBlocks(plan, a, s.dayStartHour);
-  const objectives = await db.objectives.toArray();
-  for (const o of objectives) insertObjectiveBlocks(plan, o, s.dayStartHour);
+  if ((s.dayMode ?? 'zero') !== 'zero') for (const o of await db.objectives.toArray()) insertObjectiveBlocks(plan, o, s.dayStartHour);
   if (!keep) {
     const pv = { ...plan, preview: true };
     previews.set(date, pv);
@@ -824,7 +822,7 @@ export function zeroPlan(date: string, s: Settings): DayPlan {
 export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boolean> {
   if (plan.preview && plan.date < logicalDate(Date.now(), s.dayStartHour)) return false;
   // Ordem dos cursos: corrige datas trocadas e não deixa entrar aula com anterior pendente fora do dia.
-  setCourseShort((await db.studyMeta.get('main'))?.courseShort);
+  { const m0 = await db.studyMeta.get('main'); setCourseShort(m0?.courseShort, projectNameOf(m0)); }
   const all = await db.studyItems.toArray();
   const fixed = enforceCourseOrder(all, logicalDate(Date.now(), s.dayStartHour));
   if (fixed.length) {
@@ -833,11 +831,16 @@ export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boole
     for (let k = 0; k < all.length; k++) all[k] = m.get(all[k].id) ?? all[k];
   }
   const blocked = blockedByCourseOrder(all, plan.date);
-  const items = all.filter((i) => i.date === plan.date && i.skippedOn !== plan.date && !blocked.has(i.id));
+  // v18: só acompanha as aulas que ELA pôs no dia (Montar meu dia); nada entra sozinho.
+  const inPlan = new Set(plan.blocks.map((b) => b.studyId).filter(Boolean) as string[]);
+  const items = all.filter((i) => inPlan.has(i.id) && i.skippedOn !== plan.date && !blocked.has(i.id));
   const ids = new Set(items.map((i) => i.id));
   let changed = false;
   const before = plan.blocks.length;
-  plan.blocks = plan.blocks.filter((b) => !b.studyId || ids.has(b.studyId) || b.status !== 'planned');
+  // tarefa que saiu do plano de estudos (ou foi apagada) sai do dia; a que só mudou de data fica, porque ela escolheu
+  const known = new Set(all.map((i) => i.id));
+  plan.blocks = plan.blocks.filter((b) => !b.studyId || known.has(b.studyId) || b.status !== 'planned');
+  void ids;
   if (plan.blocks.length !== before) changed = true;
   const have = new Set(plan.blocks.map((b) => b.studyId).filter(Boolean));
   const ds = s.dayStartHour;
@@ -936,13 +939,13 @@ export async function leaveRestForOtherDays(date: string): Promise<{ undo: Undo;
   let moved = 0;
   const meta = await db.studyMeta.get('main');
   if (meta) {
-    const { closeStudyDay } = await import('./study');
-    const r = await closeStudyDay(date);
-    moved = r.result.moved.length;
+    const { applyPassOn } = await import('./study');
+    const r = await applyPassOn(date);
+    moved = r.moved;
     undos.push(r.undo);
   }
   const plan = await ensurePlan(date);
-  const rest = plan.blocks.filter((b) => (b.status === 'planned' || b.status === 'paused' || b.status === 'partial') && !b.studyId && b.kind !== 'fixed' && b.kind !== 'anchor' && b.category !== 'sono');
+  const rest = plan.blocks.filter((b) => (b.status === 'planned' || b.status === 'paused' || b.status === 'partial') && b.kind !== 'fixed' && b.kind !== 'anchor' && b.category !== 'sono');
   for (const b of rest) undos.push(await skipBlock(date, b.id));
   return { moved, skipped: rest.length, undo: async () => { for (const u of undos.reverse()) await u(); } };
 }

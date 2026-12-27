@@ -14,10 +14,11 @@ import { freeMinutes, LineBar } from '../components/Book';
 import { DaySheet } from '../components/DaySheet';
 import { useUI } from '../ui';
 import { Fazendo } from './Piloto';
-import { computeJar, type JarLayer } from '../../core/jar';
+import { computeJar } from '../../core/jar';
 import { dur as jdur } from '../components/TimeJar';
 import { fromMin } from '../../core/dates';
-import { DayList } from '../components/DayList';
+import { HojeLivro, PARTS, partOf, type HojeActions, type PartKey } from '../components/HojeLivro';
+import { BookTitle, DesafioBand, PassOnSheet } from '../components/HojeExtras';
 import { Sheet } from '../components/Sheet';
 import { setMastheadSub } from '../ui';
 
@@ -39,9 +40,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const [showDay, setShowDay] = usePersistent('hoje:dia', false);
   const [foco, setFoco] = usePersistent('hoje:foco', false);
   const [reg, setReg] = useState<number | null>(null);
-  const [tapped, setTapped] = useState<JarLayer | null>(null);
   const [reorg, setReorg] = useState(false);
-  const behindN = useLiveQuery(() => db.studyItems.filter((i) => i.status !== 'feito' && i.date < date).count(), [date], 0);
+  const [dragging, setDragging] = useState(false);
   const [seenKey, setSeenKey] = useState<string | null>(readSeen);
   useEffect(() => {
     const f = () => setShowDay(true);
@@ -103,7 +103,7 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const first = f.missed.find((b) => b.kind === 'anchor' || b.essential) ?? f.missed[0];
   const taken = new Set(events.filter((e) => e.type === 'med' && !e.undone).map((e) => `${e.data?.medId}@${e.data?.time}`));
   const doseMap = new Map<string, string[]>();
-  for (const m of meds.filter((x) => x.active)) for (const t of m.times) if (!taken.has(`${m.id}@${t}`) && dayMin(t, settings.dayStartHour) >= nm - 60) doseMap.set(t, [...(doseMap.get(t) ?? []), m.name]);
+  for (const m of meds.filter((x) => x.active)) for (const t of m.times) if (!taken.has(`${m.id}@${t}`) && dayMin(t, settings.dayStartHour) >= nm - 180) doseMap.set(t, [...(doseMap.get(t) ?? []), m.name]);
   const jar = computeJar({ plan, events, doses: [...doseMap].map(([time, names]) => ({ time, names })), now, sleepTime: settings.sleepTime, dayStartHour: settings.dayStartHour, wakeTs: Math.max(wake?.ts ?? 0, firstSeen(date, now, events)) });
   const cur = jar.current;
   const curB = cur?.block;
@@ -111,98 +111,91 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
   const promptKey = needsWake || !curB ? null : jar.overrunMs >= 5 * 60000 ? `over:${date}:${curB.id}` : jar.enrolandoMs >= 10 * 60000 && jar.enrolandoMs <= 90 * 60000 ? `en:${jar.enrolandoSince}` : null;
   const prompt = { open: !!promptKey && promptKey !== seenKey, dismiss: () => { if (promptKey) { writeSeen(promptKey); setSeenKey(promptKey); } } };
   void next; void free; void first;
-  const jarTitle = jar.free >= 0 ? `Sobram ${jdur(jar.free).replace(' min', ' min')}` : 'Já não cabe tudo hoje';
-  setTimeout(() => setMastheadSub('hoje', `${wd}, ${d.getDate()} · página ${doy}`, jarTitle), 0);
-  const onLayer = (l: JarLayer) => {
-    if (!l.dose) { setTapped(l); return; }
-    if (l.dose) { ui.run(async () => A.logDose({ time: l.dose!.time, meds: meds.filter((m) => l.dose!.names.includes(m.name) && m.times.includes(l.dose!.time)) }), `Tomei (${h12(l.dose.time)})`); return; }
-    ui.open({ type: 'block', date, blockId: l.block!.id });
+  setTimeout(() => setMastheadSub('hoje', `Capítulo ${d.getMonth() + 1}, página ${doy}`, `${wd}, ${d.getDate()}`), 0);
+  const ds = settings.dayStartHour;
+  const open = jar.layers.filter((l) => l.block && !l.dose);
+  const empty = !plan.blocks.some((b) => b.status !== 'skipped' && b.category !== 'sono' && !/^(acordar|banho da manhã)$/i.test(b.title.trim()));
+  /** Grava uma nova ordem: um depois do outro desde `from`; compromisso com hora não se move. */
+  const applyOrder = (ids: string[], from: number, msg: string) => {
+    let t = Math.ceil(from / 5) * 5;
+    const pairs: [string, string][] = [];
+    for (const id of ids) {
+      const b = plan.blocks.find((x) => x.id === id);
+      if (!b) continue;
+      if (b.kind === 'fixed') { t = Math.max(t, dayMin(b.start, ds) + b.duration); continue; }
+      pairs.push([id, fromMin(t)]);
+      t += b.duration;
+    }
+    ui.run(async () => { const u = await A.setStarts(date, pairs); const u2 = await A.resyncStudyDays(); return async () => { await u2(); await u(); }; }, msg);
+  };
+  const runEnd = cur?.running ? nm + cur.remaining : nm;
+  const inPart = (k: PartKey) => open.filter((l) => (l.over || l.begin >= 1440 ? 'naocabe' : partOf(l.begin)) === k);
+  const act: HojeActions = {
+    start,
+    finish: (b) => { setReg(null); ui.run(() => A.finishBlock(date, b.id), `Feito: ${b.title}`); },
+    doseTaken: (l) => ui.run(async () => A.logDose({ time: l.dose!.time, meds: meds.filter((m) => l.dose!.names.includes(m.name) && m.times.includes(l.dose!.time)) }), `Tomei (${h12(l.dose!.time)})`),
+    doNow: (b) => {
+      const part = inPart(partOf(Math.max(nm, 360))).filter((l) => !l.running && l.block!.id !== b.id).map((l) => l.block!.id);
+      applyOrder([b.id, ...part], runEnd, `Agora: ${b.title}`);
+    },
+    doLater: (b) => {
+      const k = partOf(Math.max(nm, 360));
+      const ids = inPart(k).filter((l) => !l.running).map((l) => l.block!.id);
+      const i = ids.indexOf(b.id);
+      if (i < 0 || i === ids.length - 1) { ui.open({ type: 'move', date, blockId: b.id }); return; }
+      [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]];
+      applyOrder(ids, runEnd, `Depois: ${b.title}`);
+    },
+    otherDay: (b) => ui.open({ type: 'move', date, blockId: b.id }),
+    minutes: (b, d) => ui.run(() => A.updateBlock(date, b.id, { duration: Math.max(5, b.duration + d) }), `${b.title}: ${jdur(Math.max(5, b.duration + d))}`),
+    register: (b) => setReg(b.duration),
+    more: (b) => ui.open({ type: 'block', date, blockId: b.id }),
+    undoDone: (b) => ui.open({ type: 'block', date, blockId: b.id }),
+    montar: () => ui.open({ type: 'montar', date }),
+    passOn: () => setReorg(true),
+    reorderTo: (id, k, before) => {
+      if (k === 'naocabe') { ui.toast('Para tirar de hoje, toque e escolha "Outro dia".'); return; }
+      const P = PARTS.find((x) => x.key === k)!;
+      const list = inPart(k).filter((l) => !l.running && l.block!.id !== id).map((l) => l.block!.id);
+      const at = before ? list.indexOf(before) : -1;
+      if (at >= 0) list.splice(at, 0, id); else list.push(id);
+      const firstOther = inPart(k).filter((l) => !l.running && l.block!.id !== id)[0];
+      let from = firstOther ? Math.min(firstOther.begin, Math.max(P.from, firstOther.begin)) : P.from;
+      if (k === partOf(Math.max(nm, 360))) from = Math.max(from, runEnd);
+      if (!firstOther) from = Math.max(P.from, k === partOf(Math.max(nm, 360)) ? runEnd : P.from);
+      applyOrder(list, from, 'Mudou de lugar');
+    },
   };
   const main = (
     <>
       <span className="sr-only">{wd}, {d.getDate()} de {MONTHS[d.getMonth()]}, página {doy}</span>
+      {!dragging && <BookTitle date={date} />}
       {needsWake && <div className="nowcard wake"><WakeCard date={date} now={now} /></div>}
       {fixedFact && <p className="jarfact">{fixedFact}</p>}
-      {jar.layers.length > 0 && <p className="jarpace">Nesse ritmo, acaba às <b>{t12(jar.finishAt)}</b>{jar.atrasoMs >= 60000 && <span className="atraso">Tempo de atraso hoje: {jdur(Math.round(jar.atrasoMs / 60000))}</span>}{jar.free < 0 && <><br />O que está em cinza não cabe mais hoje.</>}</p>}
-      <DayList jar={jar} sleepLabel={h12(settings.sleepTime)} runningLeftMs={runLeft} onTap={onLayer} />
-      {!needsWake && (jar.layers.length > 0 || behindN > 0) && <button className="btn soft reorgbtn" onClick={() => setReorg(true)}>Reorganizar</button>}
-      {reorg && (
-        <Sheet onClose={() => setReorg(false)} title="Reorganizar">
-          <p className="meta" style={{ margin: '0 0 12px' }}>Nada é cortado. As aulas seguem a ordem dos cursos e nenhum dia fica com o dobro.{behindN > 0 ? ` Inclui ${behindN} ${behindN === 1 ? 'tarefa que ficou' : 'tarefas que ficaram'} de dias anteriores.` : ''}</p>
-          <div className="stack reorg">
-            <button className="btn primary" onClick={() => {
-              setReorg(false);
-              const pairs = jar.layers.filter((l) => !l.over && !l.dose && l.block && !l.running && l.block.kind !== 'fixed' && l.block.kind !== 'anchor').map((l) => [l.block!.id, fromMin(l.begin)] as [string, string]);
-              ui.run(() => A.setStarts(date, pairs), 'Hoje reorganizado a partir de agora');
-            }}><b>Hoje, a partir de agora</b><span className="sub">Uma coisa depois da outra, desde já. O que não couber fica em cinza.</span></button>
-            <button className="btn" onClick={() => {
-              setReorg(false);
-              ui.run(async () => { const r = await A.leaveRestForOtherDays(date); ui.toast(`${r.moved} de estudo redistribuídas até o prazo${r.skipped ? ` · ${r.skipped} outra(s) atividade(s) fora de hoje` : ''}`, r.undo); });
-            }}><b>Deixar o resto para outros dias</b><span className="sub">Hoje fica livre. Aulas e temas se espalham pelos próximos dias, na ordem.</span></button>
+      <HojeLivro plan={plan} jar={jar} now={now} runningLeftMs={runLeft} empty={empty} act={act} onDragging={setDragging} />
+      {reorg && <PassOnSheet date={date} onClose={() => setReorg(false)} />}
+      {reg !== null && curB && cur?.running && (
+        <Sheet onClose={() => setReg(null)} title="Registrar o tempo">
+          <div className="regtime">
+            <p className="meta" style={{ margin: 0, textAlign: 'center' }}>Quanto tempo levou {lowerFirst(curB.title)}?</p>
+            <div className="rtval" aria-live="polite">{jdur(reg)}</div>
+            <div className="rtbtns">
+              <button onClick={() => setReg(Math.max(5, reg - 5))}>−5</button>
+              <button onClick={() => setReg(reg + 5)}>+5</button>
+              <button onClick={() => setReg(reg + 15)}>+15</button>
+              <button onClick={() => setReg(reg + 30)}>+30</button>
+            </div>
+            <button className="btn primary big" style={{ width: '100%' }} onClick={() => { const m = reg; setReg(null); ui.run(() => A.finishBlockAfter(date, curB.id, m), `Feito: ${curB.title} (${jdur(m)})`); }}>Registrar {jdur(reg)}</button>
           </div>
         </Sheet>
       )}
-      {tapped && tapped.block && (() => { const b = tapped.block!; const fell = tapped.over; return (
-        <Sheet onClose={() => setTapped(null)} title={b.title}>
-          <p className="meta" style={{ margin: '0 0 12px' }}>{fell ? 'Caiu: não cabe mais hoje.' : `${t12(tapped.begin)} · ${jdur(tapped.duration)}`}</p>
-          <div className="stack">
-            {!tapped.running && <button className="btn" onClick={() => { setTapped(null); ui.run(() => A.finishBlock(date, b.id), `Colhida: ${b.title}`); }}>Já fiz</button>}
-            <button className="btn" onClick={() => { setTapped(null); ui.open({ type: 'move', date, blockId: b.id }); }}>{fell ? 'Deixar para outro dia' : 'Mudar horário ou deixar para outro dia'}</button>
-            <button className="btn ghost" onClick={() => { setTapped(null); ui.open({ type: 'block', date, blockId: b.id }); }}>Mais opções</button>
-          </div>
-        </Sheet>
-      ); })()}
       {prompt.open && curB && (
         <EnrolandoSheet curTitle={curB.title} overrun={jar.overrunMs >= 5 * 60000} onClose={prompt.dismiss}
           onBack={() => { prompt.dismiss(); if (cur?.running) setReg(curB.duration); else if (curB.timed || curB.duration >= 10) start(curB); else ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }} />
       )}
-      {!needsWake && curB && (
-        <div className="jarfoot nowcard">
-          <span className="nowlabel">{cur.running ? 'Em andamento' : 'Agora'}</span>
-          {(() => { const m = curB.studyId ? /^(.+ · Aula \d+) · (.+)$/.exec(curB.title) : null; return m
-            ? <><span className="nowkicker">{m[1]}</span><h3 className="nowtitle">{m[2]}</h3></>
-            : <h3 className="nowtitle">{curB.title}</h3>; })()}
-          {!cur.running && curB.firstStep && <p className="nowstep">Comece por: {lowerFirst(curB.firstStep)}</p>}
-          {cur.running && curB.studyId && <StudyNow id={curB.studyId} date={date} />}
-          <div className="jarbtns">
-            {cur.running
-              ? <button className="btn primary big grow" onClick={() => { setReg(null); ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`); }}>Já terminei</button>
-              : curB.timed || curB.duration >= 10
-                ? <button className="btn primary big grow" onClick={() => start(curB)}>Comecei</button>
-                : <button className="btn primary big grow" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Feito: ${curB.title}`)}>Feito</button>}
-          </div>
-          {cur.running && reg === null && <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => setReg(curB.duration)}>Registrar tempo</button>}
-          {cur.running && reg !== null && (
-            <div className="regtime">
-              <p className="meta" style={{ margin: 0, textAlign: 'center' }}>Quanto tempo levou {lowerFirst(curB.title)}?</p>
-              <div className="rtval" aria-live="polite">{jdur(reg)}</div>
-              <div className="rtbtns">
-                <button onClick={() => setReg(Math.max(5, reg - 5))}>−5</button>
-                <button onClick={() => setReg(reg + 5)}>+5</button>
-                <button onClick={() => setReg(reg + 15)}>+15</button>
-                <button onClick={() => setReg(reg + 30)}>+30</button>
-              </div>
-              <button className="btn primary big" style={{ width: '100%' }} onClick={() => { const m = reg; setReg(null); ui.run(() => A.finishBlockAfter(date, curB.id, m), `Feito: ${curB.title} (${jdur(m)})`); }}>Registrar {jdur(reg)}</button>
-              <div className="linkrow" style={{ justifyContent: 'center', marginTop: 6 }}><button className="link" onClick={() => setReg(null)}>Cancelar</button></div>
-            </div>
-          )}
-          <div className="quietrow">
-            {!cur.running && <button className="link" onClick={() => ui.run(() => A.finishBlock(date, curB.id), `Registrado como feito: ${curB.title}`)}>Já fiz</button>}
-            {!cur.running && curB.studyId && <StudyNow id={curB.studyId} date={date} compact />}
-            <button className="link" onClick={() => ui.open({ type: 'move', date, blockId: curB.id })}>Mudar horário</button>
-            {!cur.running && <button className="link" onClick={() => ui.open({ type: 'ajuda', mode: 'travada' })}>Tá difícil</button>}
-            {cur.running && <button className="link" onClick={() => setFoco(true)}>Tela de foco</button>}
-            {f.kind === 'night' && <button className="link" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
-          </div>
-        </div>
-      )}
-      {!needsWake && !curB && (
-        <div className="jarfoot">
-          <p>{f.kind === 'night' ? `Dormir às ${h12(settings.sleepTime)}. O que ficou para trás espera amanhã.` : 'Nada mais planejado. Descanso também é parte do plano.'}</p>
-          {f.kind === 'night' && <button className="btn primary big" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
-        </div>
-      )}
-      <button className="rowlink" onClick={() => setShowDay(true)}>Ver o dia inteiro</button>
+      {cur?.running && curB?.studyId && <div className="studynow"><StudyNow id={curB.studyId} date={date} /></div>}
+      {f.kind === 'night' && <button className="li strong center" onClick={() => ui.run(() => A.logSleepStart(), 'Boa noite. Registrado.')}>Vou dormir</button>}
+      {!dragging && <DesafioBand date={date} onPick={() => ui.open({ type: 'montar', date, step: 5 })} />}
     </>
   );
 

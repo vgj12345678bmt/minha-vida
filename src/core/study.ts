@@ -28,7 +28,15 @@ export interface StudyItem {
   topicos?: string[];
   pratica?: string;
   note?: string;
-  step?: 'planejar' | 'aplicar' | 'executar';
+  step?: string; // etapa do projeto (planejar, aplicar, testar, comando...)
+  area?: string;
+  bloco?: string;
+  roteiro?: string;
+  parte?: string;
+  tipo?: string;
+  posicao?: string;
+  estudo?: string[] | string;
+  programacao?: string; // tempo de programação (não conta no dia dela)
   related?: { id: string; kind: string }[];
   order: number; // ordem original no plano
   originalDate: string;
@@ -65,6 +73,7 @@ export interface StudyMeta {
   overloadMin: number; // acima disso o dia aparece como sobrecarregado (só aviso)
   /** nome curto de cada curso (vem só do arquivo privado), para caber "Curso · Aula N" em telas estreitas */
   courseShort?: Record<string, string>;
+  generatedAt?: string; // data do cronograma importado
 }
 
 export interface StudyFile {
@@ -98,16 +107,20 @@ export function validateStudyFile(raw: unknown): StudyFile {
 }
 
 /** Junta o arquivo com o que já existe, sem perder progresso nem datas já remarcadas. */
-export function mergeStudy(file: StudyFile, existing: StudyItem[]): StudyItem[] {
+export function mergeStudy(file: StudyFile, existing: StudyItem[], opts: { newDates?: boolean } = {}): StudyItem[] {
   const old = new Map(existing.map((i) => [i.id, i]));
-  return file.items.map((it) => {
+  const fromFile = file.items.map((it) => {
     const prev = old.get(it.id);
     const base: StudyItem = { ...it, originalDate: it.date, status: 'pendente' } as StudyItem;
     if (!prev) return base;
+    // Cronograma novo: o que não foi feito passa para a data nova; o que foi feito fica onde foi feito.
+    const useNew = opts.newDates && prev.status !== 'feito';
     return {
       ...base,
-      originalDate: prev.originalDate,
-      date: prev.date,
+      originalDate: useNew ? it.date : prev.originalDate,
+      date: useNew ? it.date : prev.date,
+      time: useNew ? undefined : prev.time,
+      subsDone: prev.subsDone,
       status: prev.status,
       doneAt: prev.doneAt,
       stoppedAt: prev.stoppedAt,
@@ -118,6 +131,16 @@ export function mergeStudy(file: StudyFile, existing: StudyItem[]): StudyItem[] 
       moves: prev.moves,
     };
   });
+  // Saiu do arquivo mas já tem registro (feito ou parcial): continua guardado, nunca é apagado.
+  const ids = new Set(file.items.map((i) => i.id));
+  const keep = existing.filter((i) => !ids.has(i.id) && (i.status !== 'pendente' || i.doneAt != null || (i.subsDone?.length ?? 0) > 0));
+  return [...fromFile, ...keep];
+}
+
+/** "Nome — assunto" vira { nome, assunto }; o assunto aparece pequeno embaixo do nome. */
+export function splitTitle(t: string): { name: string; subject?: string } {
+  const k = t.indexOf(' — ');
+  return k < 0 ? { name: t } : { name: t.slice(0, k), subject: t.slice(k + 3) };
 }
 
 export const isOpen = (i: StudyItem) => i.status !== 'feito';
@@ -144,9 +167,13 @@ const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 /** Nome que diz o que é: tarefas do projeto com o mesmo nome ganham o assunto (ex.: "Documentos: Encaminhamento"). */
 let COURSE_SHORT: Record<string, string> = {};
 /** Guarda os nomes curtos dos cursos (do arquivo privado). */
-export function setCourseShort(m: Record<string, string> | undefined): void {
+export function setCourseShort(m: Record<string, string> | undefined, projectName?: string): void {
   COURSE_SHORT = m ?? {};
+  if (projectName !== undefined) PROJECT_NAME = projectName;
 }
+/** Nome do projeto (vem do arquivo privado, objetivo do tipo projeto), para "Projeto · tarefa". */
+let PROJECT_NAME = '';
+export const projectNameOf = (meta?: { goals?: { key: string; name: string }[] }) => meta?.goals?.find((g) => g.key !== 'r1')?.name ?? '';
 /** Nome curto do curso: o do arquivo; senão o nome, se for curto; senão a primeira palavra; senão cortado. */
 export function shortCourse(c: string): string {
   const s = COURSE_SHORT[c]?.trim();
@@ -160,6 +187,8 @@ export function taskTitle(i: StudyItem): string {
   // Aula de curso: sempre curso (curto) e número primeiro ("Curso · Aula 3 · nome"), para o número nunca ser cortado.
   if (i.kind === 'aula' && i.course && i.seq) return `${shortCourse(i.course)} · Aula ${i.seq} · ${i.title.split(' — ')[0]}`;
   if (i.kind !== 'projeto' || !i.note) return i.title.split(' — ')[0];
+  // cronograma de 26/12: tarefas do projeto com título próprio (o assunto vai embaixo)
+  if (i.parte || (i.step && !['planejar', 'aplicar', 'executar'].includes(i.step))) return `${PROJECT_NAME ? PROJECT_NAME + ' · ' : ''}${i.title.split(' — ')[0]}`;
   const first = sentences(i.note)[0] ?? '';
   if (i.step === 'planejar') {
     const area = i.title.replace(/^Planejar em /i, '');
@@ -472,4 +501,35 @@ export function blockedByCourseOrder(items: StudyItem[], date: string): Set<stri
     }
   }
   return blocked;
+}
+
+/**
+ * Passar para outros dias (v18): estudo é sequência. O que não foi feito até `date` vai para o começo do dia seguinte
+ * e tudo o que vem depois anda, na mesma ordem, respeitando quanto cabia em cada dia no cronograma.
+ * Nada feito: amanhã repete hoje e tudo anda. Metade feita: amanhã começa pelo que faltou.
+ * Só calcula (as datas originais ficam guardadas); quem grava é quem chama.
+ */
+export function cascadeDay(all: StudyItem[], meta: StudyMeta, date: string): { items: StudyItem[]; moved: { id: string; from: string; to: string }[]; leftover: StudyItem[] } {
+  const items = all.map((i) => ({ ...i }));
+  const days = viableDays(meta, addDays(date, 1));
+  if (!days.length) return { items, moved: [], leftover: [] };
+  // quanto cabia em cada dia no cronograma (pela data original), menos o que já está feito nesse dia
+  const cap = new Map<string, number>();
+  for (const i of items) if (i.originalDate > date) cap.set(i.originalDate, (cap.get(i.originalDate) ?? 0) + i.minutes);
+  for (const i of items) if (i.status === 'feito' && i.date > date) cap.set(i.date, (cap.get(i.date) ?? 0) - i.minutes);
+  const queue = items.filter(isOpen).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.order - b.order);
+  const moved: { id: string; from: string; to: string }[] = [];
+  const leftover: StudyItem[] = [];
+  let k = 0;
+  let used = 0;
+  for (const it of queue) {
+    const need = leftMin(it);
+    while (k < days.length - 1 && used > 0 && used + need > Math.max(0, cap.get(days[k]) ?? 0)) { k += 1; used = 0; }
+    const to = days[k];
+    if (k === days.length - 1 && used + need > Math.max(0, cap.get(to) ?? 0) && used > 0) leftover.push(it);
+    used += need;
+    if (it.date !== to) { moved.push({ id: it.id, from: it.date, to }); it.moves = [...(it.moves ?? []), { from: it.date, to, at: Date.now() }]; it.date = to; it.time = undefined; }
+    it.skippedOn = undefined;
+  }
+  return { items, moved, leftover };
 }

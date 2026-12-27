@@ -210,6 +210,8 @@ export interface WaterContainer {
 }
 
 export interface Settings {
+  /** v18: nomes que ela dá ao mês ('m:2026-12') e às semanas ('w:2026-12-21', segunda-feira), como títulos de livro */
+  bookNames?: Record<string, string>;
   /** v10: o dia vira à meia-noite (pedido dela); marca para não repetir a mudança */
   midnightDay?: boolean;
   /** 'zero' (padrão): cada dia novo vem só com acordar, banho, dormir e os estudos do dia; 'modelo': usa os modelos de dia */

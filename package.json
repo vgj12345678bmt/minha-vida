@@ -11,6 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/courier-prime": "^6.0.0",
+    "@fontsource/dm-sans": "^6.0.0",
+    "@fontsource/dm-serif-display": "^6.0.0",
     "@fontsource/figtree": "^5.3.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

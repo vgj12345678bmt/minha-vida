@@ -6,9 +6,9 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 const problems = [];
 
 function scanInPage() {
-  const root = document.querySelector('.sheet') ?? document.querySelector('.drawer') ?? document.body;
+  const root = document.querySelector('.wz') ?? document.querySelector('.sheet') ?? document.querySelector('.drawer') ?? document.body;
   const vw = window.innerWidth;
-  const skip = (el) => el.closest('.tabbar, .fab, .toast, .chips.scroll, .seg, svg, .dragghost, [aria-hidden=true]');
+  const skip = (el) => el.closest('.tabbar, .desafio, .fab, .toast, .chips.scroll, .seg, svg, .dragghost, [aria-hidden=true]');
   const scrollsX = (el) => {
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       const o = getComputedStyle(p).overflowX;
@@ -69,25 +69,37 @@ async function openAndScan(page, where, names) {
   }
 }
 
+async function goMenu(page, name) {
+  if (name === 'Estudos') { await page.locator('.tabbar').getByRole('button', { name: 'Estudos', exact: true }).click(); return; }
+  await page.getByRole('button', { name: 'Abrir o menu' }).click();
+  if (name === 'Ajustes') { await page.locator('.drawer .seclabel', { hasText: 'Ajustes' }).click(); return; }
+  for (const g of ['Cuidar de mim', 'Guardados']) {
+    const kid = page.locator('.drawer').getByRole('button', { name, exact: true });
+    if (await kid.count()) break;
+    await page.locator('.drawer .seclabel', { hasText: g }).click();
+  }
+  await page.locator('.drawer').getByRole('button', { name, exact: true }).first().click();
+}
+
 const LONG = 'Rotina da manhã com um nome bem comprido para testar quebra de linha';
 async function run(label, opts) {
   const ctx = await browser.newContext(opts);
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => problems.push(`${label}: erro ${e}`));
+  page.on('pageerror', (e) => { problems.push(`${label}: erro ${e}`); console.log('PAGEERR', String(e).slice(0, 300)); });
   await page.clock.install({ time: new Date('2026-12-21T10:05:00-04:00') });
   await page.goto(URL);
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Levantei' }).click().catch(() => {});
   await scan(page, `${label} Hoje`);
-  await openAndScan(page, `${label} Hoje`, ['Mudar horário', 'Preciso de ajuda', 'Ver o dia inteiro']);
+  await openAndScan(page, `${label} Hoje`, ['Preciso de ajuda', 'Montar meu dia']);
   for (const tab of ['Semana', 'Objetivos']) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
+    await page.locator('.tabbar').getByRole('button', { name: tab, exact: true }).click();
     await scan(page, `${label} ${tab}`);
     await openAndScan(page, `${label} ${tab}`, ['+ Novo', /^\+ /]);
   }
   // menu lateral aberto, com todas as seções abertas
   await page.getByRole('button', { name: 'Abrir o menu' }).click();
-  for (const lab of ['Abrir Hoje', 'Abrir Objetivos', 'Abrir Estudos', 'Abrir Cuidar de mim', 'Abrir Ajustes']) {
+  for (const lab of ['Abrir Cuidar de mim', 'Abrir Guardados', 'Abrir Ajustes']) {
     const b = page.getByRole('button', { name: lab, exact: true });
     if (await b.count()) { await b.click(); await scan(page, `${label} menu ${lab}`); }
   }
@@ -99,17 +111,9 @@ async function run(label, opts) {
   await scan(page, `${label} + refeição`);
   await page.locator('.topsheet').getByRole('button', { name: 'Voltar', exact: true }).click();
   await page.locator('.topsheet').getByRole('button', { name: 'Fechar', exact: true }).click();
-  for (const pg of ['Pendências']) {
-    await page.getByRole('button', { name: 'Abrir o menu' }).click();
-    if (pg !== 'Pendências') { const ab = page.getByRole('button', { name: 'Abrir Dinheiro', exact: true }); if (await ab.count()) await ab.click(); }
-    await page.locator('.drawer').getByRole('button', { name: new RegExp(pg) }).first().click();
-    await scan(page, `${label} ${pg}`);
-    await openAndScan(page, `${label} ${pg}`, [/^\+ /, 'Novo']);
-  }
-  const pages = ['Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Ideias', 'Ajustes'];
+  const pages = ['Pendências', 'Autocuidado', 'Remédios e estoque', 'Treino e corpo', 'Comida, água e sono', 'Estudos', 'Ideias e dúvidas', 'Ajustes'];
   for (const p of pages) {
-    await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
-    await page.getByRole('button', { name: new RegExp('^' + p) }).first().click();
+    await goMenu(page, p);
     await scan(page, `${label} ${p}`);
     // abas internas (seg) e formulários
     const segs = page.locator('.seg button');
@@ -125,8 +129,7 @@ async function run(label, opts) {
     if (!ns) await openAndScan(page, `${label} ${p}`, [/^\+ /, 'Editar', 'Novo']);
   }
   // modelos de dia com nome longo: abre o editor de um modelo e de uma rotina
-  await page.getByRole('button', { name: 'Abrir o menu' }).click(); await page.locator('.drawer').getByRole('button', { name: /^Ver tudo em quadros/ }).click();
-  await page.getByRole('button', { name: /^Autocuidado/ }).first().click();
+  await goMenu(page, 'Autocuidado');
   const card = page.locator('.card.tap, .card button.tap').first();
   if (await card.count()) {
     await card.click().catch(() => {});

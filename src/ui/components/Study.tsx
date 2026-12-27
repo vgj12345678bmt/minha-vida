@@ -10,12 +10,12 @@ import { IconCheck } from '../icons';
 import { Sheet } from './Sheet';
 
 const KIND_LABEL: Record<StudyItem['kind'], string> = { aula: 'Aula', avulso: 'Tema avulso', projeto: 'Projeto', revisao: 'Revisão' };
-const STEP_LABEL = { planejar: 'Planejar', aplicar: 'Aplicar ao projeto', executar: 'Codex' } as const;
+const STEP_LABEL: Record<string, string> = { planejar: 'Planejar', aplicar: 'Aplicar ao projeto', executar: 'Codex', testar: 'Testar', comando: 'Comando' };
 export const RZ_STAGES = ['Enviei ao Codex', 'O retorno chegou', 'Testando'] as const;
 
 export function kindLabel(i: StudyItem) {
   if (i.kind === 'aula') return i.course ?? 'Aula';
-  if (i.kind === 'projeto') return 'Projeto · ' + (i.step ? STEP_LABEL[i.step] : '');
+  if (i.kind === 'projeto') return 'Projeto · ' + (i.parte ?? (i.step ? STEP_LABEL[i.step] ?? i.step : ''));
   if (i.kind === 'avulso') return i.group ?? 'Tema avulso';
   return KIND_LABEL[i.kind];
 }
