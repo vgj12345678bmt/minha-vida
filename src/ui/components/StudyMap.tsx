@@ -19,7 +19,9 @@ export function StudyGoalsMap({ today }: { today: string }) {
   const { items, meta } = useStudy();
   if (!meta || !items.length) return null;
   const study = items.filter(isStudy);
-  const rz = items.filter((i) => i.kind === 'projeto');
+  const rzAll = items.filter((i) => i.kind === 'projeto');
+  // Sem nenhuma tarefa do projeto pendente, o projeto não aparece aqui (vira só sugestão no Montar meu dia).
+  const rz = rzAll.some(isOpen) ? rzAll : [];
   const p = progressOf(study);
   const exp = expectedBy(study, today);
   const pr = progressOf(rz);

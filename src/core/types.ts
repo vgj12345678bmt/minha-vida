@@ -68,6 +68,8 @@ export interface PlanBlock extends TemplateBlock {
   actionId?: string;
   /** aula, tema ou tarefa do plano de estudos que esta atividade representa */
   studyId?: string;
+  /** lembrete genérico do projeto ("N etapas"), sem tarefa específica */
+  projSteps?: number;
 }
 
 export interface Priority {

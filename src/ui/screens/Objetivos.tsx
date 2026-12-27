@@ -413,7 +413,7 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
     const ps = progressOf(st);
     const pp = progressOf(pj);
     for (const g of names) {
-      if (g.key === 'projeto' && pj.length) studyGoals.push({ id: 'study:projeto', name: g.name, pct: pp.pct, path: 'road', color: '#D99A2B', sub: `${pp.done} de ${pp.total} tarefas`, pace: paceFinish(pj, today), deadline: sMeta.deadline });
+      if (g.key === 'projeto' && pj.some((i) => i.status !== 'feito')) studyGoals.push({ id: 'study:projeto', name: g.name, pct: pp.pct, path: 'road', color: '#D99A2B', sub: `${pp.done} de ${pp.total} tarefas`, pace: paceFinish(pj, today), deadline: sMeta.deadline });
       else if (g.key !== 'projeto' && st.length) studyGoals.push({ id: 'study:' + g.key, name: g.name, pct: ps.pct, path: 'road', color: '#B98A63', sub: `${ps.done} de ${ps.total} temas`, pace: paceFinish(st, today), deadline: sMeta.deadline });
     }
   }

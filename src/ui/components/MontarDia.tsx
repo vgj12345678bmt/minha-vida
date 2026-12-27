@@ -7,6 +7,9 @@ import { addDays, dayMin, fromMin, logicalDate, parseYmd } from '../../core/date
 import { newId } from '../../core/ids';
 import type { Category, PlanBlock, Settings } from '../../core/types';
 import { isOpen, leftMin, splitTitle, taskTitle, type StudyItem } from '../../core/study';
+
+const PROJ_STEP_MIN = 30;
+const projStepsPref = () => { const n = Number(localStorage.getItem('mv:projSteps')); return n >= 1 && n <= 12 ? n : 2; };
 import * as A from '../../db/actions';
 import * as M from '../../db/modules';
 import { db } from '../../db/db';
@@ -75,6 +78,10 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
   const [edit, setEdit] = useState<string | null>(null);
   const objectives = useLiveQuery(() => db.objectives.filter((o) => o.state === 'active').toArray(), [], []);
   const studies = useLiveQuery(() => db.studyItems.toArray(), [], []);
+  const meta = useLiveQuery(() => db.studyMeta.get('main'), [], undefined);
+  const [, bump] = useState(0);
+  const saveProjSteps = (n: number) => { localStorage.setItem('mv:projSteps', String(Math.max(1, Math.min(12, n)))); bump((x) => x + 1); };
+  const complementar = useMemo(() => new Set(studies.filter((x) => x.priority === 'complementar').map((x) => x.id)), [studies]);
   const existingChal = useLiveQuery(() => db.challenges.where('date').equals(date).toArray(), [date], []);
 
   useEffect(() => {
@@ -120,6 +127,24 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
     const prev = it.kind === 'aula' && it.course ? studies.filter((x) => x.kind === 'aula' && x.course === it.course && isOpen(x) && (x.seq ?? 0) < (it.seq ?? 0) && !inDay(x.id)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [];
     setBlocks([...blocks, ...[...prev, it].map(studyBlock)]);
     if (prev.length) ui.toast(`Junto ${prev.length === 1 ? 'veio a aula anterior' : `vieram as ${prev.length} aulas anteriores`} do curso`);
+  };
+  // Projeto sem cronograma: um lembrete genérico "Nome · N etapas", com − e +, sem dizer qual etapa.
+  const projName = meta?.goals.find((g) => g.key === 'projeto')?.name ?? '';
+  const projOpen = studies.some((x) => x.kind === 'projeto' && isOpen(x));
+  const showProj = !!projName && !projOpen;
+  const projBlock = blocks.find((b) => b.projSteps && b.status === 'planned');
+  const projN = projBlock?.projSteps ?? projStepsPref();
+  const projTitle = (n: number) => `${projName} · ${n} ${n === 1 ? 'etapa' : 'etapas'}`;
+  const setProj = (n: number | null) => {
+    if (n !== null) saveProjSteps(n);
+    setBlocks((bs) => {
+      const rest = (bs ?? []).filter((b) => !(b.projSteps && b.status === 'planned'));
+      if (n === null) return rest;
+      const nb: B = { id: projBlock?.id ?? newId(), title: projTitle(n), start: wake, duration: n * PROJ_STEP_MIN, category: 'planejamento', kind: 'flexible', status: 'planned', projSteps: n };
+      // entra antes dos temas complementares: são eles que dão lugar quando o dia não comporta tudo
+      const ci = rest.findIndex((b) => b.status === 'planned' && !b.pinned && b.studyId && complementar.has(b.studyId));
+      return ci < 0 ? [...rest, nb] : [...rest.slice(0, ci), nb, ...rest.slice(ci)];
+    });
   };
   const nowStart = date === today ? fromMin(Math.ceil(Math.round((Date.now() - new Date(`${date}T00:00:00`).getTime()) / 60000) / 5) * 5) : wake;
   const lateStart = dayMin(nowStart, ds) > dayMin(wake, ds);
@@ -189,7 +214,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
       );
       case 3: {
         const mine = objectives.map((o) => ({ area: o.title, items: (o.actions ?? []).filter((a) => !a.weekdays?.length || a.weekdays.includes(d.getDay())).map((a): Sug => ({ title: a.text, duration: a.duration, category: a.category ?? 'outro' })) })).filter((g) => g.items.length);
-        const groups = mine.length ? mine : EXEMPLOS;
+        const groups = mine.length || showProj ? mine : EXEMPLOS;
         return (
           <>
             <h2 className="wq">Pelos seus objetivos, o ideal seria</h2>
@@ -197,7 +222,17 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
             {groups.map((g) => (
               <section key={g.area}><h3 className="wh">{g.area}</h3><div className="opts">{g.items.map((s) => chip(s, has(s.title), () => toggle(s)))}</div></section>
             ))}
-            {!mine.length && <p className="wp q">São exemplos. Depois virão dos objetivos que você cadastrar.</p>}
+            {showProj && (
+              <section>
+                <h3 className="wh">{projName}</h3>
+                <div className="opts projsteps">
+                  {chip({ title: projTitle(projN), duration: projN * PROJ_STEP_MIN, category: 'planejamento' }, !!projBlock, () => setProj(projBlock ? null : projN))}
+                  <button className="btn small" aria-label="Menos uma etapa" disabled={projN <= 1} onClick={() => (projBlock ? setProj(projN - 1) : saveProjSteps(projN - 1))}>−</button>
+                  <button className="btn small" aria-label="Mais uma etapa" disabled={projN >= 12} onClick={() => (projBlock ? setProj(projN + 1) : saveProjSteps(projN + 1))}>+</button>
+                </div>
+              </section>
+            )}
+            {!mine.length && !showProj && <p className="wp q">São exemplos. Depois virão dos objetivos que você cadastrar.</p>}
           </>
         );
       }

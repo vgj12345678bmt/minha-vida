@@ -1248,3 +1248,7 @@ main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-in
 .estlist .acw.fe .nm { text-decoration: line-through; color: #8A939A; }
 .estlist .acb { width: 100%; }
 .estlist .acb:not(:has(.ach)) { grid-template-columns: minmax(0, 1fr) auto; }
+/* lembrete do projeto: "N etapas" com − e + na mesma linha */
+.opts.projsteps { flex-direction: row; align-items: stretch; }
+.opts.projsteps .opt { flex: 1; min-width: 0; }
+.opts.projsteps .btn { flex: 0 0 46px; width: 46px; padding: 0; font-size: 20px; line-height: 1; }

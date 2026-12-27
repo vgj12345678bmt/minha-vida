@@ -96,7 +96,11 @@ export function EstudosPlano({ today }: { today: string }) {
   if (!meta || !items.length) return <ImportStudy />;
 
   const p = progressOf(study);
-  const rz = items.filter((i) => i.kind === 'projeto');
+  const rzAll = items.filter((i) => i.kind === 'projeto');
+  // projeto sem cronograma (nenhuma tarefa pendente): some a aba e os números dele; o lembrete fica no Montar meu dia
+  const rz = rzAll.some(isOpen) ? rzAll : [];
+  const views = (['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).filter((v) => v !== 'projeto' || rz.length > 0);
+  const cur = view === 'projeto' && !rz.length ? 'hoje' : view;
   const exp = expectedBy(study, today);
   const copy = async () => {
     const txt = progressText(items, meta, today);
@@ -129,8 +133,8 @@ export function EstudosPlano({ today }: { today: string }) {
     <div className="stack">
       <RestartStudyCard />
       <div className="seg" role="tablist" id="study-sections">
-        {(['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).map((v) => (
-          <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ hoje: 'Hoje', cursos: 'Cursos', avulsos: 'Avulsos', projeto: pn ?? 'Projeto' }[v]}</button>
+        {views.map((v) => (
+          <button key={v} className={cur === v ? 'on' : ''} onClick={() => setView(v)}>{{ hoje: 'Hoje', cursos: 'Cursos', avulsos: 'Avulsos', projeto: pn ?? 'Projeto' }[v]}</button>
         ))}
       </div>
       <p className="meta tabhelp">{{
@@ -145,14 +149,14 @@ export function EstudosPlano({ today }: { today: string }) {
           <div className="chips scroll">
             {FILTERS.map(([k, l]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
-          <input type="search" placeholder={view === 'cursos' ? 'Buscar nas aulas dos cursos' : 'Buscar nos temas avulsos'} value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" placeholder={cur === 'cursos' ? 'Buscar nas aulas dos cursos' : 'Buscar nos temas avulsos'} value={q} onChange={(e) => setQ(e.target.value)} />
         </>
       )}
 
       {(view === 'cursos' || view === 'avulsos') && q.trim().length > 1 && sections.every(([, list]) => !applyFilter(list, filter, q).length) && (
         <div className="soft">
-          Nada com "{q.trim()}" em {view === 'cursos' ? 'Cursos' : 'Avulsos'}{filter !== 'todos' ? ` (filtro: ${FILTERS.find(([k]) => k === filter)?.[1]})` : ''}.{' '}
-          <button className="link" onClick={() => { setView(view === 'cursos' ? 'avulsos' : 'cursos'); setFilter('todos'); }}>Procurar em {view === 'cursos' ? 'Avulsos' : 'Cursos'}</button>
+          Nada com "{q.trim()}" em {cur === 'cursos' ? 'Cursos' : 'Avulsos'}{filter !== 'todos' ? ` (filtro: ${FILTERS.find(([k]) => k === filter)?.[1]})` : ''}.{' '}
+          <button className="link" onClick={() => { setView(view === 'cursos' ? 'avulsos' : 'cursos'); setFilter('todos'); }}>Procurar em {cur === 'cursos' ? 'Avulsos' : 'Cursos'}</button>
         </div>
       )}
       {sections.map(([name, list]) => {
@@ -174,7 +178,7 @@ export function EstudosPlano({ today }: { today: string }) {
         );
       })}
 
-      {view === 'projeto' && (
+      {cur === 'projeto' && (
         <div className="card">
           <p className="meta" style={{ marginTop: 0 }}>Planejar, aplicar ao projeto e mandar ao Codex são passos separados. Só fica feito quando você marcar.</p>
           {(['planejar', 'aplicar', 'executar'] as const).map((st) => {
@@ -193,7 +197,7 @@ export function EstudosPlano({ today }: { today: string }) {
         </div>
       )}
 
-      {view === 'hoje' && (() => {
+      {cur === 'hoje' && (() => {
         const day = itemsOn(items, today);
         const open = day.filter(isOpen);
         return (
