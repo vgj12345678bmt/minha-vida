@@ -10,6 +10,7 @@ import { tsOf } from '../core/dates';
 import { actionOccursOn, objectiveLiveOn } from '../core/objplan';
 import Dexie from 'dexie';
 import { db } from './db';
+import { enforcePlan } from './study';
 
 export type Undo = () => Promise<void>;
 
@@ -823,6 +824,7 @@ export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boole
   if (plan.preview && plan.date < logicalDate(Date.now(), s.dayStartHour)) return false;
   // Ordem dos cursos: corrige datas trocadas e não deixa entrar aula com anterior pendente fora do dia.
   { const m0 = await db.studyMeta.get('main'); setCourseShort(m0?.courseShort, projectNameOf(m0)); }
+  await enforcePlan();
   const all = await db.studyItems.toArray();
   const fixed = enforceCourseOrder(all, logicalDate(Date.now(), s.dayStartHour));
   if (fixed.length) {

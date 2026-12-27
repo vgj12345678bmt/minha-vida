@@ -173,7 +173,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
     </button>
   );
   const studyRow = (it: StudyItem) => {
-    const sub = it.noReflow && it.date < date ? `Ficou de ${it.date.split('-').reverse().slice(0, 2).join('/')}` : it.kind === 'projeto' ? it.note ?? it.group : splitTitle(it.title).subject;
+    const sub = it.noReflow && it.date < date ? `Ficou de ${it.date.split('-').reverse().slice(0, 2).join('/')}` : it.kind === 'projeto' ? it.note : splitTitle(it.title).subject;
     return (
       <button key={it.id} className="opt" aria-pressed={inDay(it.id)} onClick={() => toggleStudy(it)}>
         <span className="on">{it.kind === 'projeto' && it.group ? it.title : taskTitle(it)}{sub && <small>{sub}</small>}</span><span className="mm">{dur(leftMin(it))}</span>
@@ -213,7 +213,6 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
       case 2: return (
         <>
           <h2 className="wq">Que tal marcar alguma coisa?</h2>
-          <p className="wp">Tocar coloca uma tarefa de 5 minutos no seu dia, só para marcar.</p>
           <div className="opts">{MARCAR.map((m) => { const s: Sug = { title: `Marcar ${m}`, duration: 5, category: 'autocuidado' }; return chip(s, has(s.title), () => toggle(s)); })}</div>
           <AddOwn value={custom} setValue={setCustom} label="Marcar outra coisa" onAdd={(t) => add({ title: /^marcar /i.test(t) ? t : `Marcar ${t}`, duration: 5, category: 'autocuidado' })} />
         </>
@@ -224,7 +223,6 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
         return (
           <>
             <h2 className="wq">Pelos seus objetivos, o ideal seria</h2>
-            <p className="wp">Escolha um passo, mesmo pequeno.</p>
             {groups.map((g) => (
               <section key={g.area}><h3 className="wh">{g.area}</h3><div className="opts">{g.items.map((s) => chip(s, has(s.title), () => toggle(s)))}</div></section>
             ))}
@@ -238,18 +236,16 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
                 </div>
               </section>
             )}
-            {!mine.length && !showProj && <p className="wp q">São exemplos. Depois virão dos objetivos que você cadastrar.</p>}
           </>
         );
       }
       case 4: return (
         <>
           <h2 className="wq">O que você quer estudar?</h2>
-          <p className="wp">São sugestões do plano, em ordem. Só entra o que você tocar.</p>
           {!studies.length && <p className="wp q">Sem plano de estudos importado.</p>}
           {todayStudy.length > 0 && (
             <section>
-              <div className="wsh"><h3 className="wh">Sugestões para {word}</h3><span>{todayStudy.length} {todayStudy.length === 1 ? 'item' : 'itens'} · {dur(todayMin)}</span></div>
+              <div className="wsh"><h3 className="wh">Sugestões para {word}</h3>{todayMin > 0 && <span>{dur(todayMin)}</span>}</div>
               <button className="li strong" onClick={() => {
                 if (allTodayIn) setBlocks(blocks.filter((b) => !b.studyId || b.status !== 'planned' || !todayStudy.some((i) => i.id === b.studyId)));
                 else setBlocks([...blocks, ...todayStudy.filter((i) => !inDay(i.id)).map(studyBlock)]);
@@ -259,14 +255,14 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
           )}
           {todayProj.length > 0 && (
             <section>
-              <div className="wsh"><h3 className="wh">{projName || 'Projeto'} · {word}</h3><span>{todayProj.length} {todayProj.length === 1 ? 'entrega' : 'entregas'}, em ordem</span></div>
+              <div className="wsh"><h3 className="wh">{projName || 'Projeto'} · {word}</h3></div>
               <div className="opts">{todayProj.slice(0, moreProj ? todayProj.length : 6).map(studyRow)}</div>
               {!moreProj && todayProj.length > 6 && <button className="li" onClick={() => setMoreProj(true)}>Mostrar as outras {todayProj.length - 6}</button>}
             </section>
           )}
           {nextList.length > 0 && (
             <section>
-              <div className="wsh"><h3 className="wh">{nextList.some((i) => i.undated) ? 'Seguintes, em ordem' : 'Dos próximos dias'}</h3><span>em sequência</span></div>
+              <div className="wsh"><h3 className="wh">{nextList.some((i) => i.undated) ? 'Seguintes, em ordem' : 'Dos próximos dias'}</h3></div>
               <div className="opts">{nextList.slice(0, moreStudy ? 40 : 8).map(studyRow)}</div>
               {!moreStudy && nextList.length > 8 && <button className="li" onClick={() => setMoreStudy(true)}>Mostrar mais</button>}
             </section>
@@ -276,7 +272,6 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
       case 5: return (
         <>
           <h2 className="wq">Que tal um desafio?</h2>
-          <p className="wp">Um só já vale. Se não quiser, é só continuar.</p>
           <div className="opts">
             {[...chal.filter((c) => !chalSugs.some((x) => x.text === c.text)), ...chalSugs].map((c) => {
               const on = chal.some((x) => x.text === c.text);
@@ -298,7 +293,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
             if (!list.length) return null;
             return (
               <section key={k} className={`wpart p-${k}`}>
-                <h3 className="wh">{k === 'manha' ? 'Manhã' : k === 'tarde' ? 'Tarde' : k === 'noite' ? 'Noite' : 'Não cabe hoje'}</h3>{k === 'naocabe' && <p className="quiet">Passa da meia-noite. Tire algo, diminua o tempo ou deixe para outro dia.</p>}
+                <h3 className="wh">{k === 'manha' ? 'Manhã' : k === 'tarde' ? 'Tarde' : k === 'noite' ? 'Noite' : 'Não cabe hoje'}</h3>
                 {list.map((b) => (
                   <div key={b.id} className="wrow">
                     <button className="opt static" aria-expanded={edit === b.id} onClick={() => setEdit(edit === b.id ? null : b.id)}>
@@ -336,7 +331,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
       </div>
       <div className="wz-bar" aria-hidden="true">{STEPS.map((s, k) => <i key={s} className={k < step ? 'on' : ''} />)}</div>
       <div className="wz-body" key={step}>
-        {step === 6 && <div className="wz-top"><h2>Seu dia</h2><p>Toque para mudar o tempo ou o horário.</p></div>}
+        {step === 6 && <div className="wz-top"><h2>Seu dia</h2></div>}
         {body}
       </div>
       <div className="wz-ft">

@@ -324,7 +324,6 @@ export function ObjectiveForm({ o, all, onDone }: { o: Partial<Objective>; all: 
                   <b>Essa meta precisa de um ajuste.</b>
                   <div>Você precisa de {fmtH(live.hoursNeeded)} e tem {fmtH(live.hoursAvailable)} reservadas até o prazo.</div>
                   {fits !== undefined && <div>Nesse ritmo, conclui {fits} de {f.total} {f.unit ?? ''}. Faltam {fmtH(live.hoursNeeded - live.hoursAvailable)}.</div>}
-                  <div className="meta" style={{ marginTop: 6 }}>Opções: estender o prazo, diminuir a quantidade ou reservar mais horas. Nada muda sozinho.</div>
                 </>
               ) : (
                 <><b>{ALIGNMENT_LABEL[live.status]}.</b> {live.message}</>
@@ -444,7 +443,7 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
           {allGoals.map((g) => (
             <button key={g.id} className={(studySel ? g.id.startsWith('study:') : sel?.id === g.id) ? 'on' : ''} onClick={() => pickGoal(g.id)}>
               <span className="gt"><i style={{ background: g.color }} />{g.name}</span>
-              {g.pace ? <span className="gpace">Nesse ritmo, você chega em <b>{ddmm(g.pace)}</b></span> : <span className="gpace none">Ainda sem histórico para estimar a chegada</span>}
+              {g.pace ? <span className="gpace">Nesse ritmo, você chega em <b>{ddmm(g.pace)}</b></span> : null}
               <small>{g.sub}{g.deadline ? ` · prazo ${ddmm(g.deadline)}` : ''}</small>
             </button>
           ))}
@@ -457,7 +456,6 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
       {studySel ? null : !sel ? (
         <div className="card" style={{ textAlign: 'center', padding: 24 }}>
           <div className="ttl" style={{ fontSize: 18 }}>Coloque um objetivo no centro</div>
-          <p className="meta" style={{ margin: '8px 0 16px' }}>Por exemplo: “Me alimentar bem” em 1 mês. Depois diga o que fazer todo dia, toda semana e todo mês. Cada ação entra sozinha na sua agenda.</p>
           <button className="btn primary" onClick={() => setEditing({ horizon: '1m' })}>Criar meu primeiro objetivo</button>
         </div>
       ) : (
@@ -511,7 +509,6 @@ export function ObjetivosTab({ settings, today }: { settings: Settings; today: s
                 </div>
               );
             })}
-            {!actions.length && <p className="meta" style={{ margin: '4px 4px 12px' }}>O que você precisa fazer para isso acontecer? Toque em “Todo dia”, “Toda semana” ou “Todo mês”.</p>}
             <button className="dashed" style={{ marginTop: 8 }} onClick={() => setAction({ freq: 'dia' })}>+ O que mais preciso fazer?</button>
             <div className="linkrow" style={{ marginTop: 12 }}>
               <button className="link" onClick={() => setDetail(true)}>Detalhes e progresso</button>
@@ -582,7 +579,6 @@ function ActionSheet({ o, a, today, onClose }: { o: Objective; a: Partial<Object
             <div className="stepper"><button aria-label="Menos 5 minutos" onClick={() => set({ duration: Math.max(5, (f.duration ?? 15) - 5) })}>−</button><span>{f.duration} min</span><button aria-label="Mais 5 minutos" onClick={() => set({ duration: (f.duration ?? 15) + 5 })}>+</button></div>
           </label>
         </div>
-        <p className="meta">Entra sozinha na sua agenda nos dias certos{o.deadline ? `, até ${o.deadline.split('-').reverse().join('/')}` : ''}. Você pode arrastar no dia, se precisar.</p>
         <button className="btn primary big" disabled={!ok} onClick={() => {
           const item: ObjectiveAction = { id: f.id ?? newId(), text: f.text!.trim(), freq: f.freq!, time: f.time!, duration: f.duration ?? 15, weekdays: f.freq === 'mes' ? undefined : days.length ? days : undefined, monthDay: f.freq === 'mes' ? f.monthDay : undefined, category: f.category };
           const list = o.actions ?? [];
@@ -620,7 +616,6 @@ function Suggestions({ o, today }: { o: Objective; today: string }) {
   return (
     <div className="card suggs">
       <div className="ttl" style={{ fontSize: 16 }}>Sugestões para este objetivo</div>
-      <p className="meta" style={{ margin: '2px 0 10px' }}>Toque para pôr no mapa. Depois dá para mudar o horário.</p>
       <div className="chips">
         {list.map((sg) => (
           <button key={sg.text} className="chip" onClick={() => add(sg)}>+ {sg.text} <small>· {FREQ_LABEL[sg.freq].toLowerCase()}</small></button>

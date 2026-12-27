@@ -1,6 +1,5 @@
 // Mapa das aulas: o objetivo no centro e o que fazer todo dia, toda semana e todo mês até o prazo,
 // calculado do plano que ela importou (o que falta dividido pelos dias que ainda dá para estudar).
-import { daysBetween } from '../../core/dates';
 import { isOpen, isStudy, itemsOn, leftMin, progressOf, progressText, viableDays } from '../../core/study';
 import { useUI } from '../ui';
 import { hoursText } from './Book';
@@ -23,7 +22,6 @@ export function StudyPlanMap({ today }: { today: string }) {
   const p = progressOf(items.filter(isStudy));
   const todayList = itemsOn(items, today);
   const todayDone = todayList.filter((i) => !isOpen(i)).length;
-  const weeksLeft = Math.max(1, Math.ceil(daysBetween(today, meta.deadline) / 7));
   const rows = (d: number): [string, string][] => [
     ...(aulas ? [[`${per(aulas, d)} ${per(aulas, d) === 1 ? 'aula' : 'aulas'}`, 'na ordem dos cursos'] as [string, string]] : []),
     ...(avulsos ? [[`${per(avulsos, d)} ${per(avulsos, d) === 1 ? 'tema avulso' : 'temas avulsos'}`, 'em paralelo'] as [string, string]] : []),
@@ -45,7 +43,6 @@ export function StudyPlanMap({ today }: { today: string }) {
               <div key={a} className="idxrow"><span className="name">{a}</span><span className="lead" /><span className="end">{b}</span></div>
             ))}
             {label === 'Toda semana' && <div className="idxrow"><span className="name">Conferir o progresso</span><span className="lead" /><span className="end">domingo</span></div>}
-            {label === 'Todo mês' && weeksLeft < 5 && <p className="meta">Faltam menos de 5 semanas: o mês é o que resta até o prazo.</p>}
           </div>
         </div>
       ))}

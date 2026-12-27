@@ -63,7 +63,6 @@ export function StudyCard({ date, compact, onlyBehind }: { date: string; compact
       {behind.length > 0 && (
         <div className="card soft studyclose">
           <div className="ttl">{behind.length === 1 ? 'Ficou 1 tarefa' : `Ficaram ${behind.length} tarefas`} de {dayWord(behind.reduce((m, i) => (i.date > m ? i.date : m), behind[0].date), date)}</div>
-          <div className="meta">Elas continuam pendentes. Reorganizar coloca cada uma no dia com menos carga, sem mudar a ordem dos cursos.</div>
           <button className="btn small primary" style={{ marginTop: 10 }} onClick={() => closeDay(yesterday)}>Reorganizar pendências</button>
         </div>
       )}

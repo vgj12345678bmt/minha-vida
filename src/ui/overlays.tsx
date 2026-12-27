@@ -196,7 +196,6 @@ function CorrectTimes({ date, blockId, startedAt, endedAt }: { date: string; blo
         <label className="field"><span>Comecei às</span><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
         <label className="field"><span>Terminei às</span><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       </div>
-      <p className="meta">Deixe “Terminei” vazio se ainda está fazendo.</p>
       <button className="btn primary" disabled={!start} onClick={() => ui.run(async () => { const u = await A.correctTimes(date, blockId, start, end || undefined); setOpen(false); ui.close(); return u; }, 'Horário corrigido')}>Salvar correção</button>
     </div>
   );

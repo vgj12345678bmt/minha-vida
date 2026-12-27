@@ -82,7 +82,7 @@ export function DaySheet({ date, settings, onClose }: { date: string; settings: 
               </div>
             );
           })}
-          {!rows.length && <p className="empty">Nada planejado. Toque em + para tirar algo da cabeça.</p>}
+          {!rows.length && <p className="empty">Nada planejado.</p>}
         </div>
 
         <div className="watercard">

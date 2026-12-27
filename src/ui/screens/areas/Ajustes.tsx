@@ -80,7 +80,6 @@ function TempoReal({ settings, today }: { settings: Settings; today: string }) {
         <div className="stack">
           {observations(r, range).map((o, i) => <div key={i} className="soft">{o}</div>)}
         </div>
-        <p className="meta" style={{ marginTop: 10 }}>Sem nota do dia e sem julgamento. Só o que foi registrado com Comecei/Concluí.</p>
       </div>
     </div>
   );
@@ -98,7 +97,6 @@ function RevisaoSemanal({ settings, today }: { settings: Settings; today: string
   const dueCycles = cycles.filter((c) => c.stage !== 'ok' || !c.lastDone || addDays(c.lastDone, c.everyDays) <= addDays(today, 7));
   return (
     <div className="stack">
-      <p className="meta">Uns 10 minutos, uma vez por semana. Cada item leva direto para onde resolver.</p>
       <div className="card">
         <span className="label">Objetivos</span>
         {objectives.map((o) => {

@@ -66,7 +66,6 @@ function NamesSheet({ date, month, week, onClose }: { date: string; month: strin
   }, 'Nomes guardados');
   return (
     <Sheet onClose={onClose} title="Títulos do seu livro">
-      <p className="meta" style={{ margin: '0 0 10px' }}>O mês é o capítulo; cada semana é uma parte. Dê nomes que lembrem os seus objetivos.</p>
       <label>Nome de {MONTHS[d.getMonth()].toLowerCase()}<input type="text" value={m} placeholder={MONTHS[d.getMonth()]} onChange={(e) => setM(e.target.value)} /></label>
       <label style={{ marginTop: 10 }}>Parte {partOfMonth(date)}: semana de {WD[1]}, {parseYmd(mon).getDate()}<input type="text" value={w} placeholder="Ex.: A primeira aula" onChange={(e) => setW(e.target.value)} /></label>
       <button className="go wide" style={{ marginTop: 14 }} onClick={save}>Guardar</button>
@@ -102,8 +101,6 @@ export function PassOnSheet({ date, onClose }: { date: string; onClose: () => vo
   const [pv, setPv] = useState<Awaited<ReturnType<typeof S.previewPassOn>> | undefined>();
   const meta = useLiveQuery(() => db.studyMeta.get('main'), []);
   useEffect(() => { void S.previewPassOn(date).then(setPv); }, [date]);
-  const plan = useLiveQuery(() => db.plans.get(date), [date]);
-  const others = (plan?.blocks ?? []).filter((b) => b.status === 'planned' && !b.studyId && b.kind !== 'fixed' && b.kind !== 'anchor' && b.category !== 'sono');
   const movedIds = new Set(pv?.moved.map((m) => m.id) ?? []);
   const days = pv ? [...new Set(pv.items.filter((i) => movedIds.has(i.id)).map((i) => i.date))].sort().slice(0, 6) : [];
   return (
@@ -111,7 +108,6 @@ export function PassOnSheet({ date, onClose }: { date: string; onClose: () => vo
       {!meta && <p className="meta">Sem plano de estudos: só as outras atividades saem de hoje.</p>}
       {pv && meta && (
         <>
-          <p className="meta" style={{ margin: '0 0 10px' }}>Estudo é sequência: o que faltou vai para o começo de amanhã e o resto anda, na mesma ordem, até {parseYmd(meta.deadline).getDate()}/{String(parseYmd(meta.deadline).getMonth() + 1).padStart(2, '0')}. {pv.moved.length} {pv.moved.length === 1 ? 'tarefa muda' : 'tarefas mudam'} de dia.</p>
           <div className="pvdays">
             {days.map((d) => {
               const list = pv.items.filter((i) => i.date === d).sort((a, b) => a.order - b.order);
@@ -128,7 +124,6 @@ export function PassOnSheet({ date, onClose }: { date: string; onClose: () => vo
           </div>
         </>
       )}
-      {others.length > 0 && <p className="meta">Banho, refeições e descanso não passam: {others.length === 1 ? 'a outra atividade sai' : `as outras ${others.length} atividades saem`} de hoje.</p>}
       <div className="pe">
         <button className="go wide" disabled={!pv && !!meta} onClick={() => { onClose(); ui.run(async () => { const r = await A.leaveRestForOtherDays(date); ui.toast(`${r.moved} ${r.moved === 1 ? 'tarefa passou' : 'tarefas passaram'} para outros dias`, r.undo); }); }}>Aprovar</button>
         <button className="go2 wide" onClick={onClose}>Agora não</button>

@@ -51,7 +51,6 @@ function Routines({ today }: { today: string }) {
       </div>
       {!routines.length && (
         <div className="stack">
-          <p className="meta">Sugestões para começar (você escreve os passos):</p>
           <div className="chips">
             {['Skincare da manhã', 'Skincare da noite', 'Cuidado com a pele do corpo', 'Curativos', 'Higiene bucal'].map((n) => (
               <button key={n} className="chip" onClick={() => setEdit({ name: n, steps: [] })}>{n}</button>
@@ -94,7 +93,7 @@ function RoutineSheet({ r, products, today, onClose }: { r: Partial<CareRoutine>
               <button className="link" aria-label="Tirar passo" onClick={() => setF({ ...f, steps: steps.filter((x) => x.id !== s.id) })}>✕</button>
             </div>
           ))}
-          {!steps.length && <div className="empty">Ex.: Lavar o rosto · Aplicar o produto indicado · Protetor solar</div>}
+          {!steps.length && <div className="empty">Nenhum passo ainda.</div>}
         </div>
         <input type="text" placeholder="Novo passo" value={step} onChange={(e) => setStep(e.target.value)} />
         {products.length > 0 && (
@@ -146,7 +145,6 @@ function Cycles({ today }: { today: string }) {
   const sorted = [...cycles].sort((a, b) => (M.cycleDue(b, today).due ? 1 : 0) - (M.cycleDue(a, today).due ? 1 : 0));
   return (
     <div>
-      <p className="meta" style={{ marginBottom: 12 }}>Sobrancelha, unhas, dermatologista, laser… O ciclo completo: marcar → aguardar → confirmar → agenda → feito → próxima.</p>
       <div className="list">
         {sorted.map((c) => {
           const d = M.cycleDue(c, today);
@@ -224,7 +222,6 @@ function CycleSheet({ c, today, onClose, onEdit }: { c: CareCycle; today: string
             {c.contact && <div className="ttl">Contato: {c.contact}</div>}
             {c.message && <p className="meta" style={{ marginTop: 6, userSelect: 'text' }}>{c.message}</p>}
             {c.message && <button className="btn small" style={{ marginTop: 8 }} onClick={copy}>Copiar mensagem</button>}
-            <p className="meta" style={{ marginTop: 6 }}>O app nunca envia mensagens nem marca nada sozinho.</p>
           </div>
         )}
         {c.stage === 'ok' && <button className="btn primary" onClick={() => ui.run(() => M.cycleStage(c.id, 'marcar'), 'Entrou nas pendências de marcar')}>Preciso marcar</button>}
@@ -315,7 +312,6 @@ function MedsList({ settings, today }: { settings: Settings; today: string }) {
           })}
           {!meds.length && <div className="empty">Nenhuma medicação cadastrada.</div>}
         </div>
-        <p className="meta" style={{ marginTop: 10 }}>O app usa só os horários prescritos que você cadastrou. Ele não altera doses nem sugere compensar doses esquecidas.</p>
       </div>
       {edit && <MedSheet m={edit} onClose={() => setEdit(null)} />}
     </div>
@@ -418,7 +414,6 @@ function Stock() {
         </div>
       </div>
       <div>
-        <div className="soft" style={{ marginTop: 12 }}>Ao marcar “Acabando”, o app cria a compra uma única vez. Comprado não é estoque: só conta quando você toca em “Recebi”.</div>
       </div>
       {edit && <ProductSheet p={edit} onClose={() => setEdit(null)} />}
     </div>

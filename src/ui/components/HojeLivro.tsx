@@ -5,7 +5,7 @@ import { StudyNow } from './Study';
 // Abrir e fechar: o título nunca muda de tamanho nem de lugar; o conteúdo abre embaixo.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { fromMin, t12 } from '../../core/dates';
+import { fromMin } from '../../core/dates';
 import type { Jar, JarLayer } from '../../core/jar';
 import type { DayPlan, PlanBlock } from '../../core/types';
 import { splitTitle } from '../../core/study';
@@ -203,7 +203,6 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
               </span>
               {b.studyId && !running && <StudyNow id={b.studyId} date={plan.date} compact />}
               <button className="li q" onClick={() => { setSel(null); act.more(b); }}>Mais</button>
-              <p className="hint">Para mudar de lugar, segure e arraste.</p>
             </div>
           </Collapse>
         )}
@@ -221,9 +220,7 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
     const done = doneBy(k);
     const hasCur = ls.some((l) => l === jar.current);
     const en = hasCur && !jar.current?.running && jar.enrolandoMs > 0;
-    const count = ls.length
-      ? `${ls.length} ${ls.length === 1 ? 'atividade' : 'atividades'}`
-      : done.length ? `${done.length} ${done.length === 1 ? 'feita' : 'feitas'}` : k === 'naocabe' ? 'nada' : 'livre';
+    const count = ls.length ? String(ls.length) : '';
     const isOpen = drag ? openPart === k : open[k];
     return { P, frac, ls, done, en, count, isOpen };
   };
@@ -240,21 +237,18 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
           <section key={k} className={`bd p-${k}${isOpen ? ' ab' : ''}`} data-part={k}>
             <button className="tt" onClick={toggle} aria-expanded={isOpen} style={{ ['--fr' as string]: `${frac * 100}%` }}>
               <b>{P.name}</b>
-              <small>{P.range}</small>
               <span className={en && !isOpen ? 'en' : ''}>{en && !isOpen ? `Enrolando ${clock(jar.enrolandoMs)}` : count}</span>
             </button>
             <Collapse open={isOpen}>
               <div className="ct">
                 {k === curPart && empty && (
                   <div className="vazio">
-                    <p className="vz1">O dia ainda é seu.</p>
-                    <p className="vz2">Nada entra sozinho. Você monta em 6 passos, e o plano de estudos só dá sugestões.</p>
                     <button className="go wide" onClick={act.montar}>Montar meu dia</button>
                   </div>
                 )}
                 {ls.map((l) => card(l, k))}
                 {drag && openPart === k && !ls.length && <div className="dropzone">Soltar aqui</div>}
-                {showPace && <p className="pace">Acaba às {t12(jar.finishAt)}{jar.atrasoMs >= 60000 ? ` · Atraso ${dur(Math.round(jar.atrasoMs / 60000))}` : ''}</p>}
+                {showPace && jar.atrasoMs >= 60000 && <p className="pace">Atraso {dur(Math.round(jar.atrasoMs / 60000))}</p>}
                 {k === 'naocabe' && ls.length > 0 && <button className="li strong" onClick={act.passOn}>Passar para outros dias</button>}
                 {k === curPart && !empty && <button className="li strong" onClick={act.montar}>Acrescentar ou mudar o dia</button>}
                 {done.map((b) => (

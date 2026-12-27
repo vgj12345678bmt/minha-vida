@@ -88,5 +88,34 @@ await step(B, 'Mac muda, iPhone recebe; iPhone muda, Mac recebe', async () => {
   const a = await count(A, 'water'), b = await count(B, 'water');
   if (a !== 2 || b !== 2) throw new Error(`águas: iPhone ${a}, Mac ${b} (esperado 2 e 2)`);
 });
+const studyFile = (ids, gen) => ({ format: 'minha-vida-estudos', version: 1, generatedAt: gen, deadline: '2026-12-31', protected: ['2027-01-01', '2027-01-02'], goals: [{ key: 'a', name: 'Meta de estudo' }], courses: ['Curso Um'], groups: [], days: [],
+  items: ids.map((id, k) => ({ id, title: `Tema ${id}`, minutes: 25, kind: 'aula', course: 'Curso Um', seq: k + 1, priority: 'essencial', order: k + 1, date: '2026-12-22' })) });
+const importOn = async (p, file) => {
+  await p.locator('.tabbar').getByRole('button', { name: 'Estudos', exact: true }).click();
+  await p.locator('input[type=file][accept*=json]').first().setInputFiles({ name: 'plano.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await new Promise((r) => setTimeout(r, 1500));
+};
+const studyIds = (p) => p.evaluate(() => new Promise((res) => {
+  const r = indexedDB.open('minha-vida');
+  r.onsuccess = () => { const q = r.result.transaction('studyItems').objectStore('studyItems').getAll(); q.onsuccess = () => res(q.result.filter((i) => !i.outOfPlan).map((i) => i.id).sort().join(',')); };
+}));
+const syncRounds = async () => {
+  for (const p of [A, B, A, B]) { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await new Promise((r) => setTimeout(r, 3000)); }
+};
+await step(A, 'plano novo importado no Mac vence o antigo do iPhone, mesmo com o iPhone mexendo no antigo', async () => {
+  await importOn(A, studyFile(['V1', 'V2', 'V3'], '2026-12-26T10:00:00Z'));
+  await syncRounds();
+  if ((await studyIds(B)) !== 'V1,V2,V3') throw new Error('plano antigo não chegou ao Mac: ' + await studyIds(B));
+  await importOn(B, studyFile(['N1', 'N2'], '2026-12-27T10:00:00Z'));
+  // o iPhone, ainda com o antigo, muda uma aula antiga antes de receber o novo
+  await A.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('minha-vida');
+    r.onsuccess = () => { const st = r.result.transaction('studyItems', 'readwrite').objectStore('studyItems'); const g = st.get('V2'); g.onsuccess = () => { st.put({ ...g.result, date: '2026-12-23' }).onsuccess = () => res(1); }; };
+  }));
+  await new Promise((r) => setTimeout(r, 9000));
+  await syncRounds();
+  const a = await studyIds(A), b = await studyIds(B);
+  if (a !== 'N1,N2' || b !== 'N1,N2') throw new Error(`iPhone ${a} · Mac ${b} (esperado N1,N2 nos dois)`);
+});
 console.log(errors.length ? `${errors.length} erro(s): ${errors.join(' ; ')}` : 'Sem erros.');
 await browser.close();

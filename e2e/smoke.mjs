@@ -108,7 +108,7 @@ await step('Fazer depois e Já fiz pelo cartão', async () => {
 await step('Semana: dia aberto, Estou atrasada, compromisso com cadeado', async () => {
   await tab('Semana').click();
   await page.locator('.semana .bd.hoje .wkr').first().waitFor();
-  await page.locator('.semana .bd.hoje').getByRole('button', { name: 'Reorganizar este dia' }).click();
+  await page.locator('.semana .bd.hoje').getByRole('button', { name: 'Reorganizar', exact: true }).click();
   await page.locator('.dayline .blk').first().waitFor();
   await page.screenshot({ path: `${shots}/6-semana.png`, fullPage: true });
   await page.getByRole('button', { name: 'Estou atrasada' }).click();

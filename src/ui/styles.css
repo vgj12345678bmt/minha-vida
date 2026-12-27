@@ -1209,7 +1209,7 @@ label { font-size: 13px; color: var(--quiet); display: block; } label input { di
 .wkr.fe .wkn { text-decoration: line-through; color: #8A939A; }
 /* v18: aviso acima da faixa do desafio, e espaço no fim da página para a faixa não cobrir nada */
 body:has(.desafio) .toast { bottom: calc(var(--tabbar, 70px) + env(safe-area-inset-bottom) + 66px); }
-main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-inset-bottom) + 70px) !important; }
+main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-inset-bottom) + 120px) !important; }
 .acop .opts, .acop { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 /* v18 Estudos: itens com a mesma cara dos cartões de atividade */
 .studyli { display: flex !important; width: 100% !important; align-items: center; gap: 10px !important; background: #fff; border: 1px solid #E3E1DC !important; padding: 6px 10px !important; margin-bottom: 5px; min-height: 48px; }
@@ -1264,3 +1264,10 @@ main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-in
 .projcats { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .projcat { font-weight: 650; font-size: 13.5px; }
 .projlate { border-color: #e7b9b9; }
+
+/* v18.6: botões do dia na Semana e navegação bem separados */
+.dayacts { display: grid; gap: 10px; margin-top: 14px; }
+.dayacts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dayacts2 .btn, .weeknav .btn { width: 100%; justify-content: center; }
+.weeknav { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; margin: 14px 0 0; }
+:is(.livro, .semana) .tt > span:last-child { margin-left: auto; }

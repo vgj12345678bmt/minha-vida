@@ -132,7 +132,6 @@ export function Fazendo({ settings, date }: { settings: Settings; date: string }
             <div className="card row" style={{ marginBottom: 12 }}>
               <div className="grow">
                 <div className="ttl">{units ? 'Mais uma feita?' : 'Contar questões (opcional)'}</div>
-                <div className="meta">Ajuda a perceber quando uma demora demais</div>
               </div>
               <button className="btn" onClick={() => ui.run(() => A.addUnit(date, b.id, units?.label ?? 'questões'))}>+1</button>
             </div>

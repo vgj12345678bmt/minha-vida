@@ -60,10 +60,10 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
                 </div>
               </div>
             ))}
-            {!courses.length && <div className="empty">Cadastre seus cursos com o link. O app guarda onde você parou.</div>}
+            {!courses.length && <div className="empty">Nenhum curso.</div>}
           </div>
         </div>
-        <div>
+        {doubts.length > 0 && <div>
           <div className="section"><span className="label">Dúvidas guardadas</span></div>
           <div className="list">
             {doubts.map((d) => (
@@ -72,10 +72,8 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
                 <button className="link" onClick={() => ui.run(() => A.updateItem(d.id, { state: 'done' }), 'Resolvida')}>Resolvi</button>
               </div>
             ))}
-            {!doubts.length && <div className="empty">Durante o estudo, use “Guardar dúvida” no Piloto. Elas aparecem aqui para revisar depois.</div>}
           </div>
-          <div className="soft" style={{ marginTop: 14 }}>Planejar estudos e pesquisar métodos contam como “Planejamento”, separados do estudo efetivo.</div>
-        </div>
+        </div>}
       </div>
       {edit && <CourseSheet c={edit} objectives={objectives} onClose={() => setEdit(null)} />}
     </div>
@@ -112,7 +110,6 @@ function CourseSheet({ c, objectives, onClose }: { c: Partial<Course>; objective
           <option value="">Sem objetivo vinculado</option>
           {objectives.map((o) => <option key={o.id} value={o.id}>Avança o objetivo: {o.title}</option>)}
         </select>
-        <p className="meta">Com um objetivo vinculado, cada +1 no curso avança o objetivo também (um registro só).</p>
         <button className="btn primary" disabled={!f.name?.trim()} onClick={() => ui.run(async () => { const r = await M.put('courses', { done: 0, unit: 'aulas', ...f, name: f.name!.trim() } as Course); onClose(); return r.undo; }, 'Curso salvo')}>Salvar</button>
         {c.id && <button className="btn ghost danger" onClick={() => ui.run(async () => { const r = await M.put('courses', { ...(c as Course), archived: true }); onClose(); return r.undo; }, 'Curso arquivado')}>Arquivar</button>}
       </div>

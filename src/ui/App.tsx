@@ -134,8 +134,8 @@ function TopBar({ today, settings }: { today: string; settings: Settings }) {
   let title: string;
   let sub: string;
   if (ui.tab === 'hoje') { title = subs.hoje?.title ?? `${WEEK[d.getDay()]}, ${d.getDate()}`; sub = subs.hoje?.sub ?? `${WEEK[d.getDay()]}, ${d.getDate()} · página ${doy}`; }
-  else if (ui.tab === 'semana') { title = subs.semana?.title ?? 'Semana'; sub = subs.semana?.sub ?? 'Toque em um dia para abrir'; }
-  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = 'As bandeiras andam com você'; }
+  else if (ui.tab === 'semana') { title = subs.semana?.title ?? 'Semana'; sub = subs.semana?.sub ?? ''; }
+  else if (ui.tab === 'objetivos') { title = 'Objetivos'; sub = ''; }
   else if (k === 'estudos') { title = subs.estudos?.title ?? 'Estudos'; sub = subs.estudos?.sub ?? 'Aulas e temas avulsos'; }
   else if (PAGE_NAME[k]) { const [a, b] = PAGE_NAME[k]; title = b ?? a; sub = b ? a : 'Menu'; }
   else { title = 'Tudo'; sub = 'todas as seções'; }

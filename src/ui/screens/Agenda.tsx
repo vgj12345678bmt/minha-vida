@@ -5,7 +5,6 @@ import { actionProgress } from '../../core/objplan';
 import type { Category, DayPlan, PlanBlock, Settings } from '../../core/types';
 import { visibleBlocks } from '../../core/plan';
 import { CAT_COLOR } from '../colors';
-import { hoursText } from '../components/Book';
 import * as A from '../../db/actions';
 import { db } from '../../db/db';
 import { IconBack, IconCheck } from '../icons';
@@ -37,7 +36,7 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
   const range = `${Number(week[0].slice(8))}${week[0].slice(5, 7) !== week[6].slice(5, 7) ? ` de ${monthName(parseYmd(week[0]).getMonth())}` : ''} a ${Number(week[6].slice(8))} de ${monthName(parseYmd(week[6]).getMonth())}`;
 
 
-  useEffect(() => setMastheadSub('semana', 'Toque em um dia para abrir', range), [range]);
+  useEffect(() => setMastheadSub('semana', '', range), [range]);
   return (
     <div>
       {month ? (
@@ -53,10 +52,8 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                 const p = plans?.[i];
                 const bl = p ? visibleBlocks(p).filter((b) => b.category !== 'sono' && !b.inside) : [];
                 const on = openDays.includes(d);
-                const done = bl.filter((x) => x.status === 'done').length;
                 const hol = studyDays?.find((x) => x.date === d)?.holiday;
-                const right = d === today ? 'hoje' : hol ? hol : d < today ? (done ? `${done} ${done === 1 ? 'feita' : 'feitas'}` : 'sem registro') : bl.length ? `${bl.length} ${bl.length === 1 ? 'item' : 'itens'}` : 'livre';
-                const free = p ? freeAll(p, settings) : 0;
+                const right = d === today ? 'hoje' : hol ? hol : d > today && bl.length ? String(bl.length) : '';
                 return (
                   <section key={d} className={`bd wk${d === today ? ' hoje p-manha' : ''}`}>
                     <button className="tt" aria-expanded={on} onClick={() => { setOpenDays(on ? openDays.filter((x) => x !== d) : [...openDays, d]); setPicked(d); setEditing(null); }} style={d === today ? { ['--fr' as string]: '100%' } : undefined}>
@@ -67,7 +64,6 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                     <Collapse open={on}>
                       {p && (
                         <div className="ct">
-                          {bl.length > 0 && <p className="pace">{hoursText(free)} {free >= 60 && free < 120 ? 'livre' : 'livres'}</p>}
                           {bl.map((b) => (
                             <div key={b.id} className={`wkr${b.status === 'done' ? ' fe' : ''}`}>
                               <button className="ckb" aria-label={b.status === 'done' ? `Desmarcar ${b.title}` : `Marcar ${b.title} como feito`}
@@ -78,11 +74,12 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                               <span className="wkh">{h12(b.start)}</span>
                             </div>
                           ))}
-                          {!bl.length && <p className="quiet">Dia livre.</p>}
-                          {d >= today && <button className="li strong" onClick={() => ui.open({ type: 'montar', date: d })}>{d === today ? 'Montar hoje' : d === addDays(today, 1) ? 'Montar amanhã' : 'Montar este dia'}</button>}
-                          <div className="opts row" style={{ gap: '0 16px' }}>
-                            <button className="li" onClick={() => setEditing(d)}>Reorganizar este dia</button>
-                            {d >= today && <button className="li" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
+                          <div className="dayacts">
+                            {d >= today && <button className="go wide" onClick={() => ui.open({ type: 'montar', date: d })}>{d === today ? 'Montar hoje' : d === addDays(today, 1) ? 'Montar amanhã' : 'Montar este dia'}</button>}
+                            <div className="dayacts2">
+                              <button className="btn" onClick={() => setEditing(d)}>Reorganizar</button>
+                              {d >= today && <button className="btn" onClick={() => ui.open({ type: 'revisao', date: d > today ? d : addDays(today, 1) })}>Conferir {dayWord(d > today ? d : addDays(today, 1), today)}</button>}
+                            </div>
                           </div>
                         </div>
                       )}
@@ -91,10 +88,10 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                 );
               })}
             </div>
-            <div className="row" style={{ justifyContent: 'space-between', margin: '10px 4px 0' }}>
-              <button className="link" onClick={() => setDate(addDays(date, -7))}>‹ Semana anterior</button>
-              <button className="link" onClick={() => setMonth(true)}>Mês</button>
-              <button className="link" onClick={() => setDate(addDays(date, 7))}>Próxima ›</button>
+            <div className="weeknav">
+              <button className="btn" onClick={() => setDate(addDays(date, -7))}>‹ Anterior</button>
+              <button className="btn" onClick={() => setMonth(true)}>Mês</button>
+              <button className="btn" onClick={() => setDate(addDays(date, 7))}>Próxima ›</button>
             </div>
           </div>
           <div>
@@ -110,7 +107,6 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
               </>
             )}
             <WeekGoals date={date} />
-            <p className="meta" style={{ marginTop: 12 }}>Mudanças aqui valem só para este dia. Para mudar sempre, edite o modelo em Menu › Ajustes › Modelos de dia.</p>
           </div>
         </div>
       )}
@@ -127,7 +123,7 @@ const LEGEND: [Category[], string][] = [
   [['lazer', 'descanso'], 'Lazer'],
 ];
 
-function freeAll(p: DayPlan, settings: Settings) {
+export function freeAll(p: DayPlan, settings: Settings) {
   const ds = settings.dayStartHour;
   const sleep = p.blocks.find((b) => b.category === 'sono');
   const wake = dayMin(settings.wakeTime, ds);
@@ -284,7 +280,6 @@ function DayView({ date, today, settings }: { date: string; today: string; setti
           Horários se cruzam: <b>{b.title}</b> ({h12(b.start)}) começa durante <b>{a.title}</b> (até {t12(dayMin(a.start, settings.dayStartHour) + a.duration)}). Toque para mudar.
         </button>
       ))}
-      <p className="meta" style={{ margin: '0 2px 6px' }}>Segure e arraste para mudar o horário. Puxe a borda de baixo para mudar a duração.</p>
       <DayTimeline plan={plan} dayStartHour={settings.dayStartHour} now={now} isToday={date === today} />
       {skipped.length > 0 && (
         <div className="sub" style={{ marginTop: 4 }}>

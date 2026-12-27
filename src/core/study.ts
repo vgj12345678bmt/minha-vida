@@ -84,6 +84,8 @@ export interface StudyMeta {
   /** nome curto de cada curso (vem só do arquivo privado), para caber "Curso · Aula N" em telas estreitas */
   courseShort?: Record<string, string>;
   generatedAt?: string; // data do cronograma importado
+  /** ids do arquivo importado: o que não está aqui não é do plano atual (protege contra a sincronização trazer o plano antigo de volta) */
+  itemIds?: string[];
 }
 
 export interface StudyFile {
@@ -151,6 +153,20 @@ export function mergeStudy(file: StudyFile, existing: StudyItem[], opts: { newDa
 export function splitTitle(t: string): { name: string; subject?: string } {
   const k = t.indexOf(' — ');
   return k < 0 ? { name: t } : { name: t.slice(0, k), subject: t.slice(k + 3) };
+}
+
+/** O que não está no arquivo importado por último: com registro fica guardado fora do plano, sem registro sai. */
+export function outsidePlan(meta: StudyMeta | undefined, items: StudyItem[]): { store: StudyItem[]; drop: string[] } {
+  if (!meta?.itemIds?.length) return { store: [], drop: [] };
+  const ids = new Set(meta.itemIds);
+  const store: StudyItem[] = [];
+  const drop: string[] = [];
+  for (const i of items) {
+    if (ids.has(i.id) || i.outOfPlan) continue;
+    if (i.status !== 'pendente' || i.doneAt != null || (i.subsDone?.length ?? 0) > 0) store.push({ ...i, outOfPlan: true });
+    else drop.push(i.id);
+  }
+  return { store, drop };
 }
 
 export const isOpen = (i: StudyItem) => i.status !== 'feito';
@@ -485,7 +501,7 @@ export function planStartPassed(all: StudyItem[], today: string): string | undef
  */
 export function enforceCourseOrder(items: StudyItem[], today?: string): StudyItem[] {
   const byCourse = new Map<string, StudyItem[]>();
-  for (const i of items) if (i.kind === 'aula' && i.course && i.seq && isOpen(i)) byCourse.set(i.course, [...(byCourse.get(i.course) ?? []), i]);
+  for (const i of items) if (i.kind === 'aula' && i.course && i.seq && isOpen(i) && !i.outOfPlan) byCourse.set(i.course, [...(byCourse.get(i.course) ?? []), i]);
   const changed: StudyItem[] = [];
   for (const list of byCourse.values()) {
     const bySeq = [...list].sort((a, b) => a.seq! - b.seq!);

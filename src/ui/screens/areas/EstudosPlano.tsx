@@ -3,7 +3,7 @@ import { RestartStudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayWord, formatMinutes, h12, monthName, parseYmd } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
-import { expectedBy, splitTitle, taskTitle, isOpen, leftMin, noTime, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
+import { splitTitle, taskTitle, isOpen, leftMin, noTime, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
@@ -96,14 +96,12 @@ export function EstudosPlano({ today }: { today: string }) {
   if (!ready) return null;
   if (!meta || !items.length) return <ImportStudy />;
 
-  const p = progressOf(study);
   const rzAll = items.filter((i) => i.kind === 'projeto');
   // projeto sem cronograma (nenhuma tarefa pendente): some a aba e os números dele; o lembrete fica no Montar meu dia
   const rz = rzAll.some((i) => isOpen(i) || i.due || i.undated) ? rzAll : [];
   const hasCourses = study.some((i) => i.kind === 'aula');
   const views = (['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).filter((v) => (v !== 'projeto' || rz.length > 0) && (v !== 'cursos' || hasCourses));
   const cur = (view === 'projeto' && !rz.length) || (view === 'cursos' && !hasCourses) ? 'hoje' : view;
-  const exp = expectedBy(study, today);
   const copy = async () => {
     const txt = progressText(items, meta, today);
     try {
@@ -139,12 +137,6 @@ export function EstudosPlano({ today }: { today: string }) {
           <button key={v} className={cur === v ? 'on' : ''} onClick={() => setView(v)}>{{ hoje: 'Hoje', cursos: 'Cursos', avulsos: 'Avulsos', projeto: pn ?? 'Projeto' }[v]}</button>
         ))}
       </div>
-      <p className="meta tabhelp">{{
-        hoje: 'O que é de hoje, na ordem. Toque para marcar, parar ou passar para outro dia.',
-        projeto: rz.some((i) => i.due || i.undated) ? 'Cada entrega se marca sozinha e só fica feita quando você marcar. No dia, o projeto aparece como lembrete no Montar meu dia.' : 'As tarefas do seu projeto, em ordem: planejar, aplicar e executar.',
-        cursos: 'As aulas de cada curso, na ordem do curso. Os filtros e a busca valem só aqui e em Avulsos.',
-        avulsos: 'Temas soltos, sem curso. Ficam de preferência no dia das aulas do mesmo assunto.',
-      }[cur]}</p>
 
       {(view === 'cursos' || view === 'avulsos') && (
         <>
@@ -183,7 +175,6 @@ export function EstudosPlano({ today }: { today: string }) {
       {cur === 'projeto' && rz.some((i) => i.due || i.undated) && <ProjChecklist items={rz} today={today} onOpen={setDetail} />}
       {cur === 'projeto' && !rz.some((i) => i.due || i.undated) && (
         <div className="card">
-          <p className="meta" style={{ marginTop: 0 }}>Planejar, aplicar ao projeto e mandar ao Codex são passos separados. Só fica feito quando você marcar.</p>
           {(['planejar', 'aplicar', 'executar'] as const).map((st) => {
             const l = rz.filter((i) => i.step === st);
             const next = l.filter(isOpen).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order).slice(0, 5);
@@ -228,7 +219,7 @@ export function EstudosPlano({ today }: { today: string }) {
               </div>
             ) : <p className="meta">Nada do plano para hoje.</p>}
             {open.some((i) => leftMin(i) > 0) && <p className="pace">Falta {formatMinutes(open.reduce((s2, i) => s2 + leftMin(i), 0))}{fin ? <> · nesse ritmo, você termina em <b>{fmt(fin)}</b></> : null}</p>}
-            {open.length > 0 && <button className="li" onClick={() => setPassOn(true)}>Passar o que falta</button>}
+            {open.length > 0 && <button className="btn" style={{ marginTop: 10 }} onClick={() => setPassOn(true)}>Passar o que falta</button>}
           </div>
         );
       })()}
@@ -236,14 +227,12 @@ export function EstudosPlano({ today }: { today: string }) {
         <div className="sf-count">
           {counts.map(([l, d, t]) => <div key={l}><span>{l}</span><b>{d} de {t}</b></div>)}
         </div>
-        <div className="meta" style={{ marginTop: 6 }}>{p.done} de {p.total} temas · {formatMinutes(p.doneMin)} de {formatMinutes(p.min)}{rz.length ? ` · ${pn ?? 'Projeto'} ${rz.filter((i) => !isOpen(i)).length} de ${rz.length}` : ''}. Pelo plano original, até hoje seriam {exp}%.</div>
         <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
           <button className="btn small" onClick={copy}>Copiar meu progresso</button>
           <ImportStudy again />
         </div>
       </div>
       {passOn && <PassOnSheet date={today} onClose={() => setPassOn(false)} />}
-      <p className="meta" style={{ textAlign: 'center' }}>Plano importado em {fmt(new Date(meta.importedAt).toISOString().slice(0, 10))} · {dayWord(today, today)}</p>
       {detail && <StudySheet item={items.find((i) => i.id === detail.id) ?? detail} all={items} date={today} onClose={() => setDetail(null)} />}
     </div>
   );

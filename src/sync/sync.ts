@@ -146,6 +146,11 @@ export function syncNow(): Promise<void> {
         const local = await snapshotLocal();
         const m = merge3(base, local, remoteData);
         if (m.localChanged) await applyLocal(m.localPuts, m.localDeletes);
+        // Plano novo chegou do outro aparelho: tira daqui o que era do plano antigo (vale também na nuvem).
+        if (m.localChanged && (m.localPuts.studyMeta || m.localPuts.studyItems)) {
+          const { enforcePlan } = await import('../db/study');
+          if (await enforcePlan()) { m.merged = await snapshotLocal(); m.remoteChanged = true; }
+        }
         let version = remote.version;
         if (m.remoteChanged || !remote.version) {
           const v = await pushRemote(cur.token, cur.keyRaw, remote.version, m.merged);

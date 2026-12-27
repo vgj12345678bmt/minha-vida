@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeStudy, planStartPassed, taskTitle, type StudyItem } from '../src/core/study';
+import { mergeStudy, outsidePlan, planStartPassed, taskTitle, type StudyItem, type StudyMeta } from '../src/core/study';
 
 const base = { minutes: 10, priority: 'essencial' as const, order: 1 };
 describe('checklist com vencimento', () => {
@@ -30,5 +30,16 @@ describe('sem tempo previsto', () => {
     const ent = { ...base, id: 'E', title: 'Entrega', group: 'G', kind: 'projeto', minutes: 10, date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem;
     const aula = { ...base, id: 'A', title: 'Aula', kind: 'aula', minutes: 25, date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem;
     expect([leftMin(caso), leftMin(ent), leftMin(aula)]).toEqual([0, 0, 25]);
+  });
+});
+
+describe('plano atual protegido da sincronização', () => {
+  it('tira o que não está no arquivo importado e guarda o que tem registro', () => {
+    const it0 = (id: string, p: Partial<StudyItem> = {}) => ({ id, title: id, date: '2026-12-27', originalDate: '2026-12-27', minutes: 25, kind: 'aula', priority: 'essencial', order: 1, status: 'pendente', ...p } as StudyItem);
+    const meta = { itemIds: ['N1'] } as StudyMeta;
+    const r = outsidePlan(meta, [it0('N1'), it0('V1'), it0('V2', { status: 'feito', doneAt: 1 }), it0('V3', { outOfPlan: true })]);
+    expect(r.drop).toEqual(['V1']);
+    expect(r.store.map((i) => [i.id, i.outOfPlan])).toEqual([['V2', true]]);
+    expect(outsidePlan(undefined, [it0('V1')])).toEqual({ store: [], drop: [] });
   });
 });

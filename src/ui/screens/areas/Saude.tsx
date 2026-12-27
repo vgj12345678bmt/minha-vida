@@ -61,7 +61,7 @@ function Fichas({ today }: { today: string }) {
               </div>
             </div>
           ))}
-          {!fichas.length && <div className="empty">Cadastre a ficha uma vez (ex.: corpo inteiro, 2× por semana, ~25 min). Depois é só tocar em Começar.</div>}
+          {!fichas.length && <div className="empty">Nenhuma ficha ainda.</div>}
         </div>
       </div>
       <div>
@@ -291,7 +291,6 @@ function Medidas({ settings, today }: { settings: Settings; today: string }) {
           <input type="text" placeholder="Outra medida (ex.: Panturrilha (cm))" value={newName} onChange={(e) => setNewName(e.target.value)} />
           <button className="btn" disabled={!newName.trim()} onClick={() => ui.run(async () => { await A.saveSettings({ measureNames: [...names, newName.trim()] }); setNewName(''); }, 'Adicionada')}>+</button>
         </div>
-        <p className="meta" style={{ marginTop: 10 }}>Sem metas automáticas e sem julgamento: oscilações são normais. Registre na frequência que for boa para você.</p>
       </div>
       <div>
         {names.map((n) => {
@@ -382,7 +381,7 @@ function Refeicoes({ today }: { today: string }) {
               <button className="link" onClick={() => ui.run(() => M.remove('meals', l.id), 'Apagado')}>Apagar</button>
             </div>
           ))}
-          {!logs.length && <div className="empty">Nada registrado hoje. Registrar é opcional.</div>}
+          {!logs.length && <div className="empty">Nada registrado hoje.</div>}
         </div>
       </div>
       <div>
@@ -395,7 +394,6 @@ function Refeicoes({ today }: { today: string }) {
             </div>
           ))}
         </div>
-        <p className="meta" style={{ marginTop: 10 }}>Sem contagem de calorias e sem dietas. Ingredientes que faltam podem ir para a caixa de entrada como compra.</p>
         {favs.length > 0 && (
           <>
             <div className="section"><span className="label">Favoritas</span></div>
@@ -457,9 +455,8 @@ function Sono({ settings, today }: { settings: Settings; today: string }) {
               <button className="link" onClick={() => ui.run(async () => { const b = await db.sleep.get(l.date); await db.sleep.delete(l.date); return async () => void (b && (await db.sleep.put(b))); }, 'Apagado')}>Apagar</button>
             </div>
           ))}
-          {!logs.length && <div className="empty">Nenhuma noite registrada. O plano de sono não conta como sono real.</div>}
+          {!logs.length && <div className="empty">Nenhuma noite registrada.</div>}
         </div>
-        <p className="meta" style={{ marginTop: 10 }}>Informação para você planejar o descanso, não um diagnóstico.</p>
       </div>
     </div>
   );

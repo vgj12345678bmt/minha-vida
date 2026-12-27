@@ -112,7 +112,7 @@ export function Pendencias({ today }: { today: string }) {
             {open === i.id && <ItemEditor item={i} today={today} onClose={() => setOpen(null)} />}
           </div>
         ))}
-        {!list.length && <div className="empty">Nada pendente. Quando lembrar de algo, use o botão de captura.</div>}
+        {!list.length && <div className="empty">Nada pendente.</div>}
       </div>
       <button className="btn ghost" style={{ width: '100%', marginTop: 10 }} onClick={() => ui.open({ type: 'capture', kind: 'pendencia' })}>Capturar por voz</button>
     </div>

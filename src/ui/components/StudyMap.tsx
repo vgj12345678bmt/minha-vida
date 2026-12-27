@@ -1,6 +1,6 @@
 // Mapa das metas de estudo: cada meta no centro, as etapas em trilha, com a porcentagem de cada uma.
-import { formatMinutes, daysBetween } from '../../core/dates';
-import { currentCourse, expectedBy, isOpen, isStudy, nextTask, progressOf, taskTitle } from '../../core/study';
+import { daysBetween } from '../../core/dates';
+import { currentCourse, isOpen, isStudy, nextTask, progressOf, taskTitle } from '../../core/study';
 import { Ring } from '../screens/areas/EstudosPlano';
 import { useUI } from '../ui';
 import { useStudy } from './Study';
@@ -23,9 +23,7 @@ export function StudyGoalsMap({ today }: { today: string }) {
   // Sem nenhuma tarefa do projeto pendente, o projeto não aparece aqui (vira só sugestão no Montar meu dia).
   const rz = rzAll.some(isOpen) ? rzAll : [];
   const p = progressOf(study);
-  const exp = expectedBy(study, today);
   const pr = progressOf(rz);
-  const prExp = expectedBy(rz, today);
   const cur = currentCourse(items, meta.courses);
   const left = Math.max(0, daysBetween(today, meta.deadline));
   const go = (view: string, sec: string | null) => {
@@ -43,7 +41,6 @@ export function StudyGoalsMap({ today }: { today: string }) {
           <div>
             <span className="label">{goals[0].name} · faltam {left} dias</span>
             <div className="ttl" style={{ marginTop: 2 }}>{p.done} de {p.total} temas</div>
-            <div className="meta">Pelo plano, até hoje seriam {exp}% · você está em {p.pct}%</div>
           </div>
         </div>
         <div className="trail">
@@ -83,7 +80,6 @@ export function StudyGoalsMap({ today }: { today: string }) {
             <div>
               <span className="label">{goals[1]?.name ?? 'Projeto'}</span>
               <div className="ttl" style={{ marginTop: 2 }}>{pr.done} de {pr.total} passos</div>
-              <div className="meta">Pelo plano, até hoje seriam {prExp}% · {formatMinutes(pr.min - pr.doneMin)} pela frente</div>
             </div>
           </div>
           <div className="trail">

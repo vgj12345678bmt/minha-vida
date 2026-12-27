@@ -1,6 +1,6 @@
 import { setPrivateExtras } from './phrases';
 // Ações do plano de estudos. Toda escrita devolve um "Desfazer".
-import { cascadeDay, closeDay, restartPlan, enforceSequence, toggleSubtask, mergeStudy, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
+import { cascadeDay, closeDay, restartPlan, enforceSequence, toggleSubtask, mergeStudy, outsidePlan, STUDY_DEFAULT_OVERLOAD, validateStudyFile, type CloseResult, type StudyItem, type StudyMeta } from '../core/study';
 import { resyncStudyDays, type Undo } from './actions';
 import { db } from './db';
 
@@ -31,6 +31,7 @@ export async function importStudyFile(raw: unknown, opts: { newDates?: boolean }
     overloadMin: prevMeta?.overloadMin ?? STUDY_DEFAULT_OVERLOAD,
     courseShort: f.courseShort && typeof f.courseShort === 'object' ? f.courseShort : prevMeta?.courseShort,
     generatedAt: typeof gen === 'string' ? gen : prevMeta?.generatedAt,
+    itemIds: f.items.map((i) => i.id),
   };
   const ids = new Set(merged.map((i) => i.id));
   const removed = existing.filter((i) => !ids.has(i.id));
@@ -64,6 +65,19 @@ export async function importStudyFile(raw: unknown, opts: { newDates?: boolean }
       });
     },
   };
+}
+
+/** Garante que só o plano importado por último aparece, mesmo se outro aparelho ainda tinha o antigo. */
+export async function enforcePlan(): Promise<boolean> {
+  const meta = await db.studyMeta.get('main');
+  if (!meta?.itemIds?.length) return false;
+  const { store, drop } = outsidePlan(meta, await db.studyItems.toArray());
+  if (!store.length && !drop.length) return false;
+  await db.transaction('rw', db.studyItems, async () => {
+    if (store.length) await db.studyItems.bulkPut(store);
+    if (drop.length) await db.studyItems.bulkDelete(drop);
+  });
+  return true;
 }
 
 async function patch(id: string, p: Partial<StudyItem>): Promise<Undo> {
