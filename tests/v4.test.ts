@@ -78,13 +78,13 @@ describe('consultar o passado não cria histórico', () => {
     expect(saved?.preview).toBeUndefined();
   });
   it('hoje é guardado normalmente', async () => {
-    const d = logicalDate(Date.now());
+    const d = await A.today();
     await A.ensurePlan(d);
     expect(await db.plans.get(d)).toBeTruthy();
   });
   it('Acordei registra e desfaz', async () => {
     const u = await A.wokeUp();
-    const d = logicalDate(Date.now());
+    const d = await A.today();
     expect(await db.events.where('date').equals(d).filter((e) => e.type === 'wake' && !e.undone).count()).toBe(1);
     await u();
     expect(await db.events.where('date').equals(d).filter((e) => e.type === 'wake' && !e.undone).count()).toBe(0);
