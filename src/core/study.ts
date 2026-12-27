@@ -155,7 +155,9 @@ export function splitTitle(t: string): { name: string; subject?: string } {
 
 export const isOpen = (i: StudyItem) => i.status !== 'feito';
 export const isStudy = (i: StudyItem) => i.kind === 'aula' || i.kind === 'avulso';
-export const leftMin = (i: StudyItem) => (i.status === 'feito' ? 0 : i.status === 'parcial' && i.minutesLeft != null ? i.minutesLeft : i.minutes);
+/** Sem tempo previsto (pedido dela, 27/12): casos do cronograma curto e entregas do checklist do projeto. Ela põe o tempo à mão no dia, se quiser. */
+export const noTime = (i: StudyItem) => !!i.noReflow || (i.kind === 'projeto' && !!i.group && !i.note);
+export const leftMin = (i: StudyItem) => (i.status === 'feito' || noTime(i) ? 0 : i.status === 'parcial' && i.minutesLeft != null ? i.minutesLeft : i.minutes);
 
 /** Ordem de exibição de um dia: essenciais de estudo, projeto, complementares no fim. */
 export function sectionOf(i: StudyItem): 0 | 1 | 2 {

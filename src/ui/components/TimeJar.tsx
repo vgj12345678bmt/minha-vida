@@ -14,7 +14,7 @@ export const JAR_COLOR: Record<Category | 'remedio', string> = {
   lazer: '#C2DFCA', descanso: '#C2DFCA', pendencia: '#D8DCE4', sono: '#D8DCE4', outro: '#D8DCE4', remedio: '#F7E6EA',
 };
 
-export const dur = (m: number) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)}` : ''}`);
+export const dur = (m: number) => (m <= 0 ? '' : m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)}` : ''}`);
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;

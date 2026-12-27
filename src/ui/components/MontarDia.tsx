@@ -307,7 +307,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
                     <Collapse open={edit === b.id}>
                       <div className="acop">
                         <span className="pm"><button aria-label="Mais cedo" onClick={() => setB(b.id, { start: shift(b.start, -15), pinned: true })}>−15</button><b>{h12x(b.start)}</b><button aria-label="Mais tarde" onClick={() => setB(b.id, { start: shift(b.start, 15), pinned: true })}>+15</button></span>
-                        <span className="pm"><button aria-label="Menos 5 minutos" onClick={() => setB(b.id, { duration: Math.max(5, b.duration - 5) })}>−5</button><b>{dur(b.duration)}</b><button aria-label="Mais 5 minutos" onClick={() => setB(b.id, { duration: b.duration + 5 })}>+5</button></span>
+                        <span className="pm"><button aria-label="Menos 5 minutos" onClick={() => setB(b.id, { duration: b.duration <= 5 ? 0 : b.duration - 5 })}>−5</button><b>{dur(b.duration) || 'sem tempo'}</b><button aria-label="Mais 5 minutos" onClick={() => setB(b.id, { duration: b.duration + 5 })}>+5</button></span>
                         {b.status === 'planned' && <button className="li" onClick={() => { setEdit(null); setBlocks(blocks.filter((x) => x.id !== b.id)); }}>Tirar</button>}
                       </div>
                     </Collapse>

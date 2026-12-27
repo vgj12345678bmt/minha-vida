@@ -3,7 +3,7 @@ import { RestartStudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayWord, formatMinutes, h12, monthName, parseYmd } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
-import { expectedBy, splitTitle, taskTitle, isOpen, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
+import { expectedBy, splitTitle, taskTitle, isOpen, leftMin, noTime, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
@@ -219,7 +219,7 @@ export function EstudosPlano({ today }: { today: string }) {
                         <button className="acb" onClick={() => setDetail(i)}>
                           {i.time && <span className="ach">{h12(i.time)}</span>}
                           <span className="acn"><span className="nm">{taskTitle(i)}</span>{sub && <span className="sj">{sub}</span>}{i.status === 'parcial' && <span className="sj">Parei aqui{i.stoppedAt ? `: ${i.stoppedAt}` : ''}</span>}</span>
-                          <span className="acm">{isOpen(i) ? `${left} min` : 'feito'}</span>
+                          <span className="acm">{isOpen(i) ? (noTime(i) ? '' : `${left} min`) : 'feito'}</span>
                         </button>
                       </div>
                     </div>
@@ -227,7 +227,7 @@ export function EstudosPlano({ today }: { today: string }) {
                 })}
               </div>
             ) : <p className="meta">Nada do plano para hoje.</p>}
-            {open.length > 0 && <p className="pace">Falta {formatMinutes(open.reduce((s2, i) => s2 + i.minutes, 0))}{fin ? <> · nesse ritmo, você termina em <b>{fmt(fin)}</b></> : null}</p>}
+            {open.some((i) => leftMin(i) > 0) && <p className="pace">Falta {formatMinutes(open.reduce((s2, i) => s2 + leftMin(i), 0))}{fin ? <> · nesse ritmo, você termina em <b>{fmt(fin)}</b></> : null}</p>}
             {open.length > 0 && <button className="li" onClick={() => setPassOn(true)}>Passar o que falta</button>}
           </div>
         );

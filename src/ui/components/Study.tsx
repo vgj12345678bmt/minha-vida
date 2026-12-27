@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, dayWord, formatMinutes, h12, logicalDate } from '../../core/dates';
-import { isOpen, itemsOn, leftMin, loadOf, nextTask, planStartPassed, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
+import { isOpen, itemsOn, leftMin, noTime, loadOf, nextTask, planStartPassed, shortWhileWaiting, subtasks, taskTitle, type StudyItem } from '../../core/study';
 import { db } from '../../db/db';
 import * as S from '../../db/study';
 import { useUI } from '../ui';
@@ -153,7 +153,7 @@ export function StudyList({ items, onOpen, date, showDate, plain }: { items: Stu
               <button className="grow studyrow" onClick={() => onOpen(i)}>
                 <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{i.kind === 'projeto' && i.group ? i.title : taskTitle(i)}</span>
                 <span className="meta">
-                  {i.kind === 'projeto' && i.group ? i.group : i.minutes > 0 ? formatMinutes(leftMin(i) || i.minutes) : ''}
+                  {i.kind === 'projeto' && i.group ? i.group : !noTime(i) && i.minutes > 0 ? formatMinutes(leftMin(i) || i.minutes) : ''}
                   {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}
                   {i.status === 'parcial' ? ' · parcial' : ''}
                   {showDate ? ` · ${i.undated ? 'sem data' : dayWord(i.date, date)}` : ''}
@@ -204,13 +204,13 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       <h2 style={{ margin: '6px 0 8px' }}>{item.kind === 'projeto' ? taskTitle(item) : item.title}</h2>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <span className={`badge${item.priority === 'complementar' ? ' grey' : ''}`}>{item.priority === 'complementar' ? 'Complementar' : 'Essencial'}</span>
-        {item.minutes > 0 && <span className="badge grey">{formatMinutes(item.minutes)}</span>}
+        {item.minutes > 0 && !noTime(item) && <span className="badge grey">{formatMinutes(item.minutes)}</span>}
         <span className={`badge${item.status === 'feito' ? '' : item.status === 'parcial' ? ' warn' : ' grey'}`}>{item.status === 'feito' ? 'Feito' : item.status === 'parcial' ? `Parcial · faltam ${formatMinutes(leftMin(item))}` : 'Pendente'}</span>
       </div>
       {item.stoppedAt && item.status === 'parcial' && <p className="note">Parei em: {item.stoppedAt}</p>}
       {item.objetivo && <><span className="label studylabel">Objetivo</span><p>{item.objetivo}</p></>}
       {item.pergunta && <><span className="label studylabel">Pergunta central</span><p>{item.pergunta}</p></>}
-      {subtasks(item).length ? <><span className="label studylabel">{item.kind === 'projeto' ? 'Passos' : 'Tópicos'}</span><Subtasks item={item} /></> : null}
+      {subtasks(item).length ? <><span className="label studylabel">{item.kind === 'projeto' ? 'Passos' : item.noReflow ? 'Subtópicos' : 'Tópicos'}</span><Subtasks item={item} /></> : null}
       {item.pratica && <><span className="label studylabel">Prática</span><p>{item.pratica}</p></>}
       {item.linkProj && <><span className="label studylabel">Entregas do projeto relacionadas</span><p className="meta">{item.linkProj}. Uma não marca a outra.</p></>}
       {item.note && <><span className="label studylabel">Texto do plano</span><p className="meta">{item.title} — {item.note}</p></>}
@@ -300,7 +300,7 @@ export function StudyNow({ id, date, compact }: { id: string; date: string; comp
   if (!t) return null;
   if (compact) return (
     <>
-      <button className="link" onClick={() => setDetail(true)}>Ver a aula</button>
+      <button className="li" onClick={() => setDetail(true)}>{t.kind === 'aula' ? 'Ver a aula' : t.topicos?.length ? 'Ver os subtópicos' : 'Ver detalhes'}</button>
       {detail && <StudySheet item={t} all={items} date={date} onClose={() => setDetail(false)} />}
     </>
   );

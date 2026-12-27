@@ -1,7 +1,7 @@
 // Camada de ações: cada ação do app existe uma única vez aqui.
 // Os botões usam estas funções; no futuro, o assistente usará as mesmas.
 import { addDays, dayMin, fromMin, logicalDate, nowDayMin, parseYmd, toMin } from '../core/dates';
-import { blockedByCourseOrder, enforceCourseOrder, projectNameOf, setCourseShort, taskTitle } from '../core/study';
+import { blockedByCourseOrder, enforceCourseOrder, noTime, projectNameOf, setCourseShort, taskTitle } from '../core/study';
 import { newId } from '../core/ids';
 import { nextFreeStart, planFromTemplate, proposeRestart, type DoseSlot, type RestartProposal } from '../core/plan';
 import { defaultTemplates, sortBlocks, workTemplates } from '../core/templates';
@@ -855,10 +855,12 @@ export async function syncStudyBlocks(plan: DayPlan, s: Settings): Promise<boole
     if (blk) {
       if (it.status === 'feito' && blk.status === 'planned') { blk.status = 'done'; changed = true; }
       if (blk.status === 'planned' && blk.title !== taskTitle(it)) { blk.title = taskTitle(it); changed = true; }
+      // sem tempo previsto: o bloco perde a estimativa antiga (o tempo que ela puser à mão fica)
+      if (blk.status === 'planned' && noTime(it) && blk.duration > 0 && blk.duration === it.minutes) { blk.duration = 0; changed = true; }
       continue;
     }
     if (have.has(it.id)) continue;
-    const dur = it.status === 'parcial' && it.minutesLeft ? it.minutesLeft : it.minutes;
+    const dur = noTime(it) ? 0 : it.status === 'parcial' && it.minutesLeft ? it.minutesLeft : it.minutes;
     plan.blocks.push({ id: newId(), title: taskTitle(it), start: fromMin(t), duration: dur, category: it.kind === 'projeto' ? 'planejamento' : 'estudo', kind: 'flexible', studyId: it.id, status: it.status === 'feito' ? 'done' : 'planned' });
     t += dur + 5;
     changed = true;

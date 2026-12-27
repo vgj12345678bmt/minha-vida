@@ -1,3 +1,4 @@
+import { StudyNow } from './Study';
 // Hoje no visual "Livro com carimbo": o dia dividido em Manhã, Tarde, Noite e Não cabe.
 // Os cartões das partes do dia são o relógio: começam cheios da cor e esvaziam da direita para a esquerda.
 // Toda atividade é o mesmo cartão branco; a de agora só ganha cor depois de "Comecei".
@@ -75,6 +76,9 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
     if (!b?.studyId) return undefined;
     const it = studies.find((x) => x?.id === b.studyId);
     if (!it) return undefined;
+    // caso do cronograma curto: só o nome no dia (os subtópicos ficam ao abrir); entrega do projeto: o grupo
+    if (it.noReflow) return it.topicos?.length ? `${it.topicos.length} subtópicos` : undefined;
+    if (it.kind === 'projeto' && it.group) return it.group;
     return splitTitle(it.title).subject ?? it.note ?? (it.topicos?.length ? it.topicos.join(' · ') : undefined);
   };
 
@@ -146,7 +150,7 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
     const open1 = sel === l.key;
     const sub = subject(b);
     const time = l.dose ? l.dose.time : fromMin(l.begin);
-    const right = running ? (runningLeftMs !== undefined && jar.overrunMs === 0 ? clock(runningLeftMs) : `+${clock(jar.overrunMs)}`) : dur(l.duration);
+    const right = running ? (l.duration <= 0 ? clock(Math.abs(runningLeftMs ?? 0)) : runningLeftMs !== undefined && jar.overrunMs === 0 ? clock(runningLeftMs) : `+${clock(jar.overrunMs)}`) : dur(l.duration);
     const fill = running ? Math.max(0, Math.min(1, (runningLeftMs ?? 0) / Math.max(1, l.duration * 60000))) : 0;
     const name = b ? b.title.replace(/^(.+ · Aula \d+) · (.+)$/, '$1 · $2') : l.title;
     const enrolando = isCur && !running && jar.enrolandoMs > 0;
@@ -194,9 +198,10 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
               <button className="li" onClick={() => { setSel(null); act.otherDay(b); }}>Outro dia</button>
               <span className="pm">
                 <button aria-label="Menos 5 minutos" onClick={() => act.minutes(b, -5)}>−5</button>
-                <b>{dur(b.duration)}</b>
+                <b>{dur(b.duration) || 'sem tempo'}</b>
                 <button aria-label="Mais 5 minutos" onClick={() => act.minutes(b, +5)}>+5</button>
               </span>
+              {b.studyId && !running && <StudyNow id={b.studyId} date={plan.date} compact />}
               <button className="li q" onClick={() => { setSel(null); act.more(b); }}>Mais</button>
               <p className="hint">Para mudar de lugar, segure e arraste.</p>
             </div>

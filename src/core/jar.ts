@@ -109,7 +109,8 @@ export function computeJar(opts: {
   }
   // passou do previsto: atividade em andamento e as já feitas hoje (só as que tiveram tempo medido)
   let overrunMs = 0;
-  if (current?.running && current.block) overrunMs = Math.max(0, workedMs(events, date, current.block.id, now) - current.block.duration * 60000);
+  // sem tempo previsto (duração 0): só conta o tempo, nunca "passou do previsto"
+  if (current?.running && current.block && current.block.duration > 0) overrunMs = Math.max(0, workedMs(events, date, current.block.id, now) - current.block.duration * 60000);
   let doneOver = 0;
   for (const b of blocks.filter((x) => x.status === 'done')) {
     const timed = events.some((e) => e.date === date && e.blockId === b.id && e.type === 'start' && !e.undone);

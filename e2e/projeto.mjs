@@ -34,7 +34,7 @@ async function run(name, ctxOpts) {
   const imp = async (withTasks, checklist) => {
     await tab('Estudos').click();
     await page.locator('input[type=file][accept*=json]').first().setInputFiles({ name: 'plano.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file(withTasks, checklist))) });
-    await page.waitForTimeout(600);
+    await page.locator('.toast').first().waitFor(); await page.waitForTimeout(400);
   };
   await page.clock.install({ time: new Date(T0) });
   await page.goto(URL);

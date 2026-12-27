@@ -147,7 +147,8 @@ export function Hoje({ settings, date }: { settings: Settings; date: string }) {
       applyOrder(ids, runEnd, `Depois: ${b.title}`);
     },
     otherDay: (b) => ui.open({ type: 'move', date, blockId: b.id }),
-    minutes: (b, d) => ui.run(() => A.updateBlock(date, b.id, { duration: Math.max(5, b.duration + d) }), `${b.title}: ${jdur(Math.max(5, b.duration + d))}`),
+    // sem tempo previsto: +5 põe o primeiro tempo; −5 a partir de 5 volta a ficar sem tempo
+    minutes: (b, d) => { const n = d < 0 && b.duration <= 5 ? 0 : Math.max(5, b.duration + d); return ui.run(() => A.updateBlock(date, b.id, { duration: n }), n ? `${b.title}: ${jdur(n)}` : `${b.title}: sem tempo`); },
     register: (b) => setReg(b.duration),
     more: (b) => ui.open({ type: 'block', date, blockId: b.id }),
     undoDone: (b) => ui.open({ type: 'block', date, blockId: b.id }),

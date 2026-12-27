@@ -22,3 +22,13 @@ describe('checklist com vencimento', () => {
     expect(taskTitle({ ...base, id: 'P-1', title: 'Entrega', group: 'Grupo', kind: 'projeto', date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem)).toMatch(/Entrega$/);
   });
 });
+
+describe('sem tempo previsto', () => {
+  it('casos do cronograma curto e entregas do checklist ficam com 0 min', async () => {
+    const { leftMin } = await import('../src/core/study');
+    const caso = { ...base, id: 'C', title: 'Caso', kind: 'avulso', minutes: 40, noReflow: true, date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem;
+    const ent = { ...base, id: 'E', title: 'Entrega', group: 'G', kind: 'projeto', minutes: 10, date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem;
+    const aula = { ...base, id: 'A', title: 'Aula', kind: 'aula', minutes: 25, date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem;
+    expect([leftMin(caso), leftMin(ent), leftMin(aula)]).toEqual([0, 0, 25]);
+  });
+});
