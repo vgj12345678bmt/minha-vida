@@ -1224,3 +1224,27 @@ main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-in
   body:has(.desafio) .toast { bottom: 76px; }
   main:has(.desafio) { padding-bottom: 90px !important; }
 }
+/* v18.1 */
+.drawerhandle { display: none !important; }
+.booktitle { padding-top: 0; margin-top: -6px; }
+@media (max-width: 379px) {
+  :is(.livro, .semana) .tt small { display: inline !important; }
+  .livro .tt > span:not(.en) { display: none; }
+}
+@media (min-width: 1100px) {
+  .hoje > .cols { display: block; }
+  .hoje > .cols > div + div { max-width: 640px; margin-top: 18px; }
+  .livro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .livro > * { min-width: 0; }
+  .livro:not(.estlist) .ac { flex-direction: column; }
+  .livro:not(.estlist) .acside { flex-direction: row; width: auto; }
+  .livro:not(.estlist) .acside > button { flex: 1; min-height: 40px; }
+  .livro:not(.estlist) .acb { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 8px 10px; }
+  .livro:not(.estlist) .tt > span:not(.en) { display: none; }
+  .livro:not(.estlist) .tt small { flex: 1; }
+}
+.app { padding-top: calc(env(safe-area-inset-top) + 64px); }
+.livro.estlist { display: flex !important; flex-direction: column; gap: 5px; }
+.estlist .acw.fe .nm { text-decoration: line-through; color: #8A939A; }
+.estlist .acb { width: 100%; }
+.estlist .acb:not(:has(.ach)) { grid-template-columns: minmax(0, 1fr) auto; }

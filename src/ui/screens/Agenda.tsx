@@ -55,7 +55,7 @@ export function Semana({ settings, today }: { settings: Settings; today: string 
                 const on = openDays.includes(d);
                 const done = bl.filter((x) => x.status === 'done').length;
                 const hol = studyDays?.find((x) => x.date === d)?.holiday;
-                const right = d === today ? 'hoje' : hol ? hol : bl.length ? (d < today ? `${done} de ${bl.length}` : `${bl.length} ${bl.length === 1 ? 'item' : 'itens'}`) : d < today ? 'sem registro' : 'livre';
+                const right = d === today ? 'hoje' : hol ? hol : d < today ? (done ? `${done} ${done === 1 ? 'feita' : 'feitas'}` : 'sem registro') : bl.length ? `${bl.length} ${bl.length === 1 ? 'item' : 'itens'}` : 'livre';
                 const free = p ? freeAll(p, settings) : 0;
                 return (
                   <section key={d} className={`bd wk${d === today ? ' hoje p-manha' : ''}`}>

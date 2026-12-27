@@ -57,7 +57,7 @@ async function run(name, ctxOpts, time) {
       await page.locator('.studyrow', { hasText: 'Tema AV-01' }).first().waitFor();
       await page.locator('.seg').getByRole('button', { name: 'Cursos', exact: true }).click();
       await page.locator('.seg').getByRole('button', { name: 'Hoje', exact: true }).click();
-      await page.locator('.studyrow', { hasText: 'Tema C1-01' }).first().waitFor();
+      await page.locator('.estlist .acb', { hasText: 'Tema C1-01' }).first().waitFor();
     });
   }
   const tab = (n) => page.locator('.tabbar').getByRole('button', { name: n, exact: true });
@@ -83,7 +83,7 @@ async function run(name, ctxOpts, time) {
   await step('Estudos › Hoje: Parei aqui guarda o ponto', async () => {
     await tab('Estudos').click();
     await page.locator('.seg').getByRole('button', { name: 'Hoje', exact: true }).click();
-    await page.locator('.studyrow', { hasText: 'Tema C1-01' }).first().click();
+    await page.locator('.estlist .acb', { hasText: 'Tema C1-01' }).first().click();
     await page.getByRole('button', { name: 'Parei aqui' }).click();
     await page.getByRole('button', { name: 'Prática', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -91,14 +91,15 @@ async function run(name, ctxOpts, time) {
     await page.getByRole('button', { name: 'Fechar', exact: true }).last().click().catch(() => {});
   });
   await step('Feito + Desfazer', async () => {
-    await page.locator('.studyli', { hasText: 'Tema C1-01' }).first().locator('.check').click();
-    await page.locator('.studyli.done', { hasText: 'Tema C1-01' }).first().waitFor();
+    await page.locator('.estlist .acb', { hasText: 'Tema C1-01' }).first().click();
+    await page.locator('.sheet').getByRole('button', { name: 'Feito', exact: true }).click();
+    await page.locator('.estlist .acw.fe', { hasText: 'Tema C1-01' }).first().waitFor();
     await page.locator('.toast').getByRole('button', { name: 'Desfazer' }).click();
-    await page.locator('.studyli:not(.done)', { hasText: 'Tema C1-01' }).first().waitFor();
+    await page.locator('.estlist .acw:not(.fe)', { hasText: 'Tema C1-01' }).first().waitFor();
   });
   await step('projeto: nome com assunto, passos marcáveis e horário', async () => {
-    await page.locator('.studyrow', { hasText: 'Papéis: Primeiro papel' }).first().click();
-    await page.getByRole('button', { name: 'Conferir a parte A' }).click();
+    await page.locator('.estlist .acb', { hasText: 'Papéis: Primeiro papel' }).first().click();
+    await page.locator('.sheet').getByRole('button', { name: 'Conferir a parte A' }).click();
     await page.getByText(/Parcial · faltam 10 min/).waitFor();
     await page.locator('.sheet input[type=time]').fill('15:30');
     await page.getByText(/PP01 às 15:30/).waitFor();

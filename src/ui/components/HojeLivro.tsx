@@ -67,7 +67,7 @@ export function HojeLivro({ plan, jar, runningLeftMs, empty, act, onDragging }: 
 }) {
   const nowMin = jar.nowMin;
   const curPart = partOf(Math.max(nowMin, 360));
-  const [open, setOpen] = useState<Record<PartKey, boolean>>(() => ({ manha: false, tarde: false, noite: false, naocabe: false, [curPart]: true }));
+  const [open, setOpen] = useState<Record<PartKey, boolean>>(() => { const wide = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1100px)').matches; return { manha: !!wide, tarde: !!wide, noite: !!wide, naocabe: !!wide, [curPart]: true }; });
   const [sel, setSel] = useState<string | null>(null);
   const studyIds = useMemo(() => plan.blocks.map((b) => b.studyId).filter(Boolean) as string[], [plan]);
   const studies = useLiveQuery(() => db.studyItems.bulkGet(studyIds), [studyIds.join()], []);

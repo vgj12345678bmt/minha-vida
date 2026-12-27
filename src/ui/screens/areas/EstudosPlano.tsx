@@ -1,9 +1,9 @@
 // Plano de estudos importado: por curso, por classificação, projeto e dias. Filtros simples.
 import { RestartStudyCard } from '../../components/Study';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, dayWord, formatMinutes, monthName, parseYmd } from '../../../core/dates';
+import { addDays, dayWord, formatMinutes, h12, monthName, parseYmd } from '../../../core/dates';
 const mondayOf = (d: string) => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
-import { expectedBy, isOpen, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
+import { expectedBy, splitTitle, taskTitle, isOpen, isStudy, itemsOn, progressOf, progressText, paceFinish, type StudyItem } from '../../../core/study';
 import * as S from '../../../db/study';
 import { usePersistent } from '../../hooks';
 import { StudyList, StudySheet, useStudy } from '../../components/Study';
@@ -198,7 +198,25 @@ export function EstudosPlano({ today }: { today: string }) {
         const open = day.filter(isOpen);
         return (
           <div className="card">
-            {day.length ? <StudyList items={day} onOpen={setDetail} date={today} /> : <p className="meta">Nada do plano para hoje.</p>}
+            {day.length ? (
+              <div className="livro estlist">
+                {[...day].sort((x, y) => Number(!isOpen(x)) - Number(!isOpen(y)) || (x.time ?? '99').localeCompare(y.time ?? '99') || x.order - y.order).map((i) => {
+                  const sub = splitTitle(i.title).subject ?? i.note ?? (i.topicos?.length ? i.topicos.join(' · ') : undefined);
+                  const left = i.status === 'parcial' && i.minutesLeft ? i.minutesLeft : i.minutes;
+                  return (
+                    <div key={i.id} className={`acw${isOpen(i) ? '' : ' fe'}`}>
+                      <div className="ac">
+                        <button className="acb" onClick={() => setDetail(i)}>
+                          {i.time && <span className="ach">{h12(i.time)}</span>}
+                          <span className="acn"><span className="nm">{taskTitle(i)}</span>{sub && <span className="sj">{sub}</span>}{i.status === 'parcial' && <span className="sj">Parei aqui{i.stoppedAt ? `: ${i.stoppedAt}` : ''}</span>}</span>
+                          <span className="acm">{isOpen(i) ? `${left} min` : 'feito'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <p className="meta">Nada do plano para hoje.</p>}
             {open.length > 0 && <p className="pace">Falta {formatMinutes(open.reduce((s2, i) => s2 + i.minutes, 0))}{fin ? <> · nesse ritmo, você termina em <b>{fmt(fin)}</b></> : null}</p>}
             {open.length > 0 && <button className="li" onClick={() => setPassOn(true)}>Passar o que falta</button>}
           </div>

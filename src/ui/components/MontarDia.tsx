@@ -122,7 +122,9 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
     if (prev.length) ui.toast(`Junto ${prev.length === 1 ? 'veio a aula anterior' : `vieram as ${prev.length} aulas anteriores`} do curso`);
   };
   const nowStart = date === today ? fromMin(Math.ceil(Math.round((Date.now() - new Date(`${date}T00:00:00`).getTime()) / 60000) / 5) * 5) : wake;
-  const packed = pack(blocks, dayMin(nowStart, ds) > dayMin(wake, ds) ? nowStart : wake, ds);
+  const lateStart = dayMin(nowStart, ds) > dayMin(wake, ds);
+  // montando hoje depois da hora: o que estava preso a um horário que já passou (ex.: banho às 8) anda junto, a partir de agora
+  const packed = pack(lateStart ? blocks.map((b) => (b.pinned && b.status === 'planned' && b.kind !== 'fixed' && b.category !== 'sono' && dayMin(b.start, ds) < dayMin(nowStart, ds) ? { ...b, pinned: false } : b)) : blocks, lateStart ? nowStart : wake, ds);
   const shown = packed.filter((b) => b.category !== 'sono');
   const used = shown.filter((b) => b.status === 'planned').reduce((n, b) => n + b.duration, 0);
   const nowM = date === today ? dayMin(nowStart, ds) : 0;
@@ -130,7 +132,7 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
   const word = date === today ? 'hoje' : date === addDays(today, 1) ? 'amanhã' : `${parseYmd(date).getDate()}/${parseYmd(date).getMonth() + 1}`;
   const d = parseYmd(date);
   const save = () => ui.run(async () => {
-    const u = await A.setDayBlocks(date, packed.map(({ pinned: _p, late: _l, ...b }) => b), wake, sleep);
+    const u = await A.setDayBlocks(date, packed.map(({ pinned: _p, late: _l, ...b }) => b), lateStart ? undefined : wake, sleep);
     const u2 = await M.setDayChallenges(date, chal);
     ui.close();
     return async () => { await u2(); await u(); };
