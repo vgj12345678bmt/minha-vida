@@ -44,7 +44,7 @@ export function EstudosPage({ settings, today }: { settings: Settings; today: st
               <button className="btn small" onClick={() => ui.run(() => A.saveSettings({ studyWeeklyHours: Number(goal) || 10 }), 'Meta salva')}>Salvar</button>
             </div>
           </div>
-          <div className="section"><span className="label">Cursos</span><button className="link" onClick={() => setEdit({ unit: 'aulas', done: 0 })}>+ Curso</button></div>
+          <div className="section"><span className="label">Cursos</span><button className="btn small" onClick={() => setEdit({ unit: 'aulas', done: 0 })}>Novo curso</button></div>
           <div className="stack">
             {courses.filter((c) => !c.archived).map((c) => (
               <div key={c.id} className="card">

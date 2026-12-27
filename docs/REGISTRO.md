@@ -152,3 +152,4 @@ Outras decisões de construção:
 - Dinheiro sai do menu, do +, do Falta completar, de Ver tudo e de Ajustes. Os dados e as páginas continuam guardados.
 - Cores clean: cartões brancos com borda fina.
 - **v18.7 (27/12):** segunda passada de limpeza: casos sem subtítulo na Hoje e em Estudos; entregas do projeto sem a categoria em cada linha (ela já é o título do grupo); Estudos com "Importar de novo" e "Mais" (contagens, Copiar meu progresso, tempo de estudo, cursos; Dúvidas só quando houver); "Escolher todos" e "Categorias" viraram botões; dica do Safari só no iPhone fora do app instalado.
+- **v18.8 (27/12):** "Pendência" sem quebrar no +; "+ Curso" virou o botão "Novo curso". Conferido que "Preciso de ajuda" aparece inteiro ao rolar até o fim (iPhone SE e 13).
