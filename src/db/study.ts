@@ -11,7 +11,7 @@ async function snapshot(ids: string[]): Promise<Undo> {
   };
 }
 
-export async function importStudyFile(raw: unknown, opts: { newDates?: boolean } = {}): Promise<{ count: number; study: number; kept: number; newDates: boolean; undo: Undo }> {
+export async function importStudyFile(raw: unknown, opts: { newDates?: boolean } = {}): Promise<{ count: number; study: number; kept: number; stored: number; newDates: boolean; undo: Undo }> {
   const f = validateStudyFile(raw);
   const existing = await db.studyItems.toArray();
   const prevMeta = await db.studyMeta.get('main');
@@ -47,9 +47,11 @@ export async function importStudyFile(raw: unknown, opts: { newDates?: boolean }
   await setPrivateExtras(frases, typeof r.hospital === 'string' && r.hospital.trim() ? r.hospital.trim().slice(0, 40) : undefined);
   const kept = existing.filter((i) => ids.has(i.id) && (i.status !== 'pendente' || i.date !== i.originalDate)).length;
   return {
-    count: merged.length,
-    study: merged.filter((i) => i.kind === 'aula' || i.kind === 'avulso').length,
+    count: merged.filter((i) => !i.outOfPlan).length,
+    study: merged.filter((i) => !i.outOfPlan && (i.kind === 'aula' || i.kind === 'avulso')).length,
     kept,
+    // feitas (ou começadas) que saíram do arquivo: guardadas fora do plano
+    stored: merged.filter((i) => i.outOfPlan && !existing.find((e) => e.id === i.id)?.outOfPlan).length,
     newDates,
     undo: async () => {
       const now = await db.settings.get('main');
@@ -121,17 +123,22 @@ export async function moveTo(id: string, date: string): Promise<Undo> {
   const undo = await snapshot(all.map((i) => i.id));
   const it = all.find((i) => i.id === id);
   if (!it || it.date === date) return undo;
+  if (it.due && date > it.due) throw new Error(`Esta entrega vence em ${it.due.split('-').reverse().slice(0, 2).join('/')}.`);
   it.moves = [...(it.moves ?? []), { from: it.date, to: date, at: Date.now() }];
   it.date = date;
+  it.undated = undefined;
   if (meta) enforceSequence(all, meta, Date.now());
   await db.studyItems.bulkPut(all);
   const u2 = await resyncStudyDays();
   return async () => { await undo(); await u2(); };
 }
 
+/** O que pode ser redistribuído: tarefas com vencimento fixo e as guardadas fora do plano nunca mudam de data sozinhas. */
+const plannable = async () => (await db.studyItems.toArray()).filter((i) => !i.due && !i.outOfPlan && !i.undated && !i.noReflow);
+
 /** Fecha o dia: redistribui o que ficou sem confirmação. */
 export async function closeStudyDay(date: string): Promise<{ result: CloseResult; undo: Undo }> {
-  const all = await db.studyItems.toArray();
+  const all = await plannable();
   const meta = await db.studyMeta.get('main');
   if (!meta) throw new Error('Importe o plano de estudos primeiro.');
   const result = closeDay(all, meta, date);
@@ -175,7 +182,8 @@ export async function restartStudyPlan(from: string): Promise<Undo> {
   const all = await db.studyItems.toArray();
   const meta = await db.studyMeta.get('main');
   if (!meta) throw new Error('Importe o plano de estudos primeiro.');
-  const next = restartPlan(all, meta, from);
+  const mine = await plannable();
+  const next = restartPlan(mine, meta, from);
   await db.studyItems.bulkPut(next);
   const u2 = await resyncStudyDays();
   return async () => { await db.studyItems.bulkPut(all); await u2(); };
@@ -186,12 +194,13 @@ export async function previewPassOn(date: string) {
   const all = await db.studyItems.toArray();
   const meta = await db.studyMeta.get('main');
   if (!meta) return null;
-  return cascadeDay(all, meta, date);
+  void all;
+  return cascadeDay(await plannable(), meta, date);
 }
 
 /** Grava o "Passar para outros dias" que ela aprovou. Desfazível. */
 export async function applyPassOn(date: string): Promise<{ moved: number; undo: Undo }> {
-  const all = await db.studyItems.toArray();
+  const all = await plannable();
   const meta = await db.studyMeta.get('main');
   if (!meta) return { moved: 0, undo: async () => {} };
   const r = cascadeDay(all, meta, date);

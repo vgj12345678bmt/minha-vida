@@ -21,7 +21,7 @@ export function kindLabel(i: StudyItem) {
 }
 
 export function useStudy() {
-  const items = useLiveQuery(() => db.studyItems.toArray(), [], undefined);
+  const items = useLiveQuery(async () => (await db.studyItems.toArray()).filter((i) => !i.outOfPlan), [], undefined);
   const meta = useLiveQuery(() => db.studyMeta.get('main'), [], undefined);
   return { items: items ?? [], meta, ready: items !== undefined };
 }
@@ -151,13 +151,13 @@ export function StudyList({ items, onOpen, date, showDate, plain }: { items: Stu
                 {i.status === 'feito' && <IconCheck />}
               </button>
               <button className="grow studyrow" onClick={() => onOpen(i)}>
-                <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{taskTitle(i)}</span>
+                <span className="ttl">{i.time ? <b className="studytime">{h12(i.time)}</b> : null}{i.kind === 'projeto' && i.group ? i.title : taskTitle(i)}</span>
                 <span className="meta">
-                  {formatMinutes(leftMin(i) || i.minutes)}
+                  {i.kind === 'projeto' && i.group ? i.group : i.minutes > 0 ? formatMinutes(leftMin(i) || i.minutes) : ''}
                   {i.kind === 'projeto' && subtasks(i).length ? ` · ${(i.subsDone ?? []).length} de ${subtasks(i).length} ${subtasks(i).length === 1 ? 'passo' : 'passos'}` : ''}
                   {i.status === 'parcial' ? ' · parcial' : ''}
-                  {showDate ? ` · ${dayWord(i.date, date)}` : ''}
-                  {i.date !== i.originalDate ? ' · remarcada' : ''}
+                  {showDate ? ` · ${i.undated ? 'sem data' : dayWord(i.date, date)}` : ''}
+                  {i.date !== i.originalDate && !i.undated ? ' · remarcada' : ''}
                 </span>
               </button>
             </div>
@@ -195,7 +195,7 @@ export function StopSheet({ item, onClose }: { item: StudyItem; onClose: () => v
 export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all: StudyItem[]; date: string; onClose: () => void }) {
   const ui = useUI();
   const [stop, setStop] = useState(false);
-  const [newDate, setNewDate] = useState(item.date);
+  const [newDate, setNewDate] = useState(item.undated ? '' : item.date);
   const rel = (item.related ?? []).map((r) => ({ ...r, it: all.find((x) => x.id === r.id) })).filter((r) => r.it);
   const fmt = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
   return (
@@ -204,7 +204,7 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       <h2 style={{ margin: '6px 0 8px' }}>{item.kind === 'projeto' ? taskTitle(item) : item.title}</h2>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <span className={`badge${item.priority === 'complementar' ? ' grey' : ''}`}>{item.priority === 'complementar' ? 'Complementar' : 'Essencial'}</span>
-        <span className="badge grey">{formatMinutes(item.minutes)}</span>
+        {item.minutes > 0 && <span className="badge grey">{formatMinutes(item.minutes)}</span>}
         <span className={`badge${item.status === 'feito' ? '' : item.status === 'parcial' ? ' warn' : ' grey'}`}>{item.status === 'feito' ? 'Feito' : item.status === 'parcial' ? `Parcial · faltam ${formatMinutes(leftMin(item))}` : 'Pendente'}</span>
       </div>
       {item.stoppedAt && item.status === 'parcial' && <p className="note">Parei em: {item.stoppedAt}</p>}
@@ -212,6 +212,7 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
       {item.pergunta && <><span className="label studylabel">Pergunta central</span><p>{item.pergunta}</p></>}
       {subtasks(item).length ? <><span className="label studylabel">{item.kind === 'projeto' ? 'Passos' : 'Tópicos'}</span><Subtasks item={item} /></> : null}
       {item.pratica && <><span className="label studylabel">Prática</span><p>{item.pratica}</p></>}
+      {item.linkProj && <><span className="label studylabel">Entregas do projeto relacionadas</span><p className="meta">{item.linkProj}. Uma não marca a outra.</p></>}
       {item.note && <><span className="label studylabel">Texto do plano</span><p className="meta">{item.title} — {item.note}</p></>}
       <span className="label studylabel">Horário (opcional)</span>
       <div className="row" style={{ marginTop: 6 }}>
@@ -225,10 +226,10 @@ export function StudySheet({ item, all, date, onClose }: { item: StudyItem; all:
         </>
       )}
       <span className="label studylabel">Data</span>
-      <p className="meta">
+      {item.undated ? <p className="meta">Sem data: fica no checklist, em ordem. Se quiser, escolha um dia.</p> : <p className="meta">
         Prevista para {fmt(item.originalDate)}{item.date !== item.originalDate ? ` · agora em ${fmt(item.date)} (${dayWord(item.date, date)})` : ` (${dayWord(item.date, date)})`}
         {item.moves?.length ? ` · remarcada ${item.moves.length}x` : ''}
-      </p>
+      </p>}
       <div className="row" style={{ marginTop: 6 }}>
         <input type="date" style={{ flex: 1 }} value={newDate} onChange={(e) => setNewDate(e.target.value)} />
         <button className="btn small" disabled={!newDate || newDate === item.date} onClick={() => ui.run(() => S.moveTo(item.id, newDate), `${item.id} agora em ${fmt(newDate)}`)}>Mudar data</button>

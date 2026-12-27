@@ -37,7 +37,8 @@ export function ImportStudy({ again }: { again?: boolean }) {
     try {
       const raw = JSON.parse(await f.text());
       const r = await S.importStudyFile(raw);
-      ui.toast(r.newDates ? `Cronograma novo: o que faltava passou para as datas novas${r.kept ? ` · ${r.kept} com progresso preservado` : ''}` : `${r.study} temas e ${r.count - r.study} tarefas do projeto e revisões importados${r.kept ? ` · ${r.kept} com progresso preservado` : ''}`, r.undo);
+      const st = r.stored ? ` · ${r.stored} ${r.stored === 1 ? 'feita que saiu do plano ficou guardada' : 'feitas que saíram do plano ficaram guardadas'}` : '';
+      ui.toast((r.newDates ? `Cronograma novo: o que faltava passou para as datas novas${r.kept ? ` · ${r.kept} com progresso preservado` : ''}` : `${r.study} temas e ${r.count - r.study} tarefas do projeto e revisões importados${r.kept ? ` · ${r.kept} com progresso preservado` : ''}`) + st, r.undo);
     } catch (e) {
       ui.toast(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Não consegui ler este arquivo.');
     }
@@ -98,9 +99,10 @@ export function EstudosPlano({ today }: { today: string }) {
   const p = progressOf(study);
   const rzAll = items.filter((i) => i.kind === 'projeto');
   // projeto sem cronograma (nenhuma tarefa pendente): some a aba e os números dele; o lembrete fica no Montar meu dia
-  const rz = rzAll.some(isOpen) ? rzAll : [];
-  const views = (['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).filter((v) => v !== 'projeto' || rz.length > 0);
-  const cur = view === 'projeto' && !rz.length ? 'hoje' : view;
+  const rz = rzAll.some((i) => isOpen(i) || i.due || i.undated) ? rzAll : [];
+  const hasCourses = study.some((i) => i.kind === 'aula');
+  const views = (['hoje', 'cursos', 'avulsos', 'projeto'] as View[]).filter((v) => (v !== 'projeto' || rz.length > 0) && (v !== 'cursos' || hasCourses));
+  const cur = (view === 'projeto' && !rz.length) || (view === 'cursos' && !hasCourses) ? 'hoje' : view;
   const exp = expectedBy(study, today);
   const copy = async () => {
     const txt = progressText(items, meta, today);
@@ -139,10 +141,10 @@ export function EstudosPlano({ today }: { today: string }) {
       </div>
       <p className="meta tabhelp">{{
         hoje: 'O que é de hoje, na ordem. Toque para marcar, parar ou passar para outro dia.',
-        projeto: 'As tarefas do seu projeto, em ordem: planejar, aplicar e executar.',
+        projeto: rz.some((i) => i.due || i.undated) ? 'Cada entrega se marca sozinha e só fica feita quando você marcar. No dia, o projeto aparece como lembrete no Montar meu dia.' : 'As tarefas do seu projeto, em ordem: planejar, aplicar e executar.',
         cursos: 'As aulas de cada curso, na ordem do curso. Os filtros e a busca valem só aqui e em Avulsos.',
         avulsos: 'Temas soltos, sem curso. Ficam de preferência no dia das aulas do mesmo assunto.',
-      }[view]}</p>
+      }[cur]}</p>
 
       {(view === 'cursos' || view === 'avulsos') && (
         <>
@@ -178,7 +180,8 @@ export function EstudosPlano({ today }: { today: string }) {
         );
       })}
 
-      {cur === 'projeto' && (
+      {cur === 'projeto' && rz.some((i) => i.due || i.undated) && <ProjChecklist items={rz} today={today} onOpen={setDetail} />}
+      {cur === 'projeto' && !rz.some((i) => i.due || i.undated) && (
         <div className="card">
           <p className="meta" style={{ marginTop: 0 }}>Planejar, aplicar ao projeto e mandar ao Codex são passos separados. Só fica feito quando você marcar.</p>
           {(['planejar', 'aplicar', 'executar'] as const).map((st) => {
@@ -198,14 +201,17 @@ export function EstudosPlano({ today }: { today: string }) {
       )}
 
       {cur === 'hoje' && (() => {
-        const day = itemsOn(items, today);
+        // casos do cronograma que ficaram de antes vêm primeiro, em ordem
+        const before = items.filter((i) => i.noReflow && isOpen(i) && i.date < today).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+        // o projeto tem a própria aba: aqui fica só o estudo
+        const day = [...before, ...itemsOn(items, today)].filter((i) => i.kind !== 'projeto' || !(i.due || i.undated));
         const open = day.filter(isOpen);
         return (
           <div className="card">
             {day.length ? (
               <div className="livro estlist">
-                {[...day].sort((x, y) => Number(!isOpen(x)) - Number(!isOpen(y)) || (x.time ?? '99').localeCompare(y.time ?? '99') || x.order - y.order).map((i) => {
-                  const sub = splitTitle(i.title).subject ?? i.note ?? (i.topicos?.length ? i.topicos.join(' · ') : undefined);
+                {[...day].sort((x, y) => Number(!isOpen(x)) - Number(!isOpen(y)) || (x.time ?? '99').localeCompare(y.time ?? '99') || x.date.localeCompare(y.date) || x.order - y.order).map((i) => {
+                  const sub = i.date < today ? `De ${fmt(i.date)}` : i.pergunta ?? splitTitle(i.title).subject ?? i.note ?? (i.topicos?.length ? `${i.topicos.length} subtópicos` : undefined);
                   const left = i.status === 'parcial' && i.minutesLeft ? i.minutesLeft : i.minutes;
                   return (
                     <div key={i.id} className={`acw${isOpen(i) ? '' : ' fe'}`}>
@@ -267,6 +273,104 @@ export function Bookshelf({ books, onOpen }: { books: { key: string; name: strin
       </div>
       <div className="shelfboard" />
       <div className="pcts">{books.map((b) => <span key={b.key}>{b.pct}%</span>)}</div>
+    </div>
+  );
+}
+
+/** Checklist do projeto com vencimento fixo: atrasados no alto, Hoje / Pendentes / Concluídos e progresso por dia, categoria e total. */
+function ProjChecklist({ items, today, onOpen }: { items: StudyItem[]; today: string; onOpen: (i: StudyItem) => void }) {
+  const [tab, setTab] = usePersistent<'hoje' | 'pendentes' | 'feitos'>('study:projtab', 'hoje');
+  const [showCats, setShowCats] = useState(false);
+  const list = items.filter((i) => i.due || i.undated).sort((a, b) => a.originalDate.localeCompare(b.originalDate) || a.order - b.order);
+  const noDates = list.every((i) => i.undated);
+  if (noDates) return <ProjNoDates list={list} today={today} onOpen={onOpen} />;
+  const done = (l: StudyItem[]) => l.filter((i) => !isOpen(i)).length;
+  const late = list.filter((i) => isOpen(i) && i.originalDate < today);
+  const due = list.reduce((m, i) => (i.due! > m ? i.due! : m), '');
+  const fmt = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+  const days = [...new Set(list.map((i) => i.originalDate))];
+  const cats = [...new Set(list.map((i) => i.area ?? 'Outros'))];
+  const byDayCat = (l: StudyItem[]) =>
+    [...new Set(l.map((i) => i.originalDate))].map((d) => {
+      const ofDay = l.filter((i) => i.originalDate === d);
+      return [d, [...new Set(ofDay.map((i) => i.area ?? 'Outros'))].map((c) => [c, ofDay.filter((i) => (i.area ?? 'Outros') === c)] as const)] as const;
+    });
+  const shown = tab === 'hoje' ? list.filter((i) => i.originalDate === today || (i.date === today && !isOpen(i))) : tab === 'pendentes' ? list.filter((i) => isOpen(i) && i.originalDate >= today) : list.filter((i) => !isOpen(i));
+  const allDone = list.length > 0 && done(list) === list.length;
+  return (
+    <div className="stack projck">
+      <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <span className="grouplabel">Total</span>
+          <span className="meta">{done(list)} de {list.length}{due ? ` · vence ${fmt(due)}` : ''}</span>
+        </div>
+        <div className="projbar" aria-hidden="true"><span style={{ width: `${list.length ? (100 * done(list)) / list.length : 0}%` }} /></div>
+        <div className="projdays">
+          {days.map((d) => { const l = list.filter((i) => i.originalDate === d); return (
+            <div key={d} className={`projday${d === today ? ' now' : ''}${d < today && done(l) < l.length ? ' late' : ''}`}><b>{fmt(d)}</b><span>{done(l)}/{l.length}</span></div>
+          ); })}
+        </div>
+        <button className="link" style={{ marginTop: 8 }} onClick={() => setShowCats(!showCats)} aria-expanded={showCats}>{showCats ? 'Esconder' : 'Ver'} o progresso por categoria</button>
+        {showCats && (
+          <div className="projcats">
+            {cats.map((c) => { const l = list.filter((i) => (i.area ?? 'Outros') === c); return <div key={c} className="row" style={{ justifyContent: 'space-between' }}><span>{c}</span><span className="meta">{done(l)}/{l.length}</span></div>; })}
+          </div>
+        )}
+      </div>
+      {late.length > 0 && (
+        <div className="card projlate">
+          <span className="grouplabel">Atrasados · {late.length}</span>
+          <p className="meta" style={{ margin: '2px 0 6px' }}>O vencimento continua {fmt(due)}. Aparecem primeiro nas sugestões do Montar meu dia, em ordem.</p>
+          <StudyList items={late} onOpen={onOpen} date={today} showDate plain />
+        </div>
+      )}
+      <div className="seg" role="tablist">
+        {(['hoje', 'pendentes', 'feitos'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ hoje: 'Hoje', pendentes: 'Pendentes', feitos: 'Concluídos' }[t]}</button>)}
+      </div>
+      {!shown.length && <p className="meta" style={{ textAlign: 'center' }}>{tab === 'feitos' ? 'Nada marcado ainda.' : allDone ? 'Tudo entregue.' : tab === 'hoje' ? 'Nada previsto para hoje.' : 'Nada pendente daqui para frente.'}</p>}
+      {byDayCat(shown).map(([d, groups]) => (
+        <div key={d} className="card">
+          {tab !== 'hoje' && <span className="grouplabel">{dayWord(d, today)} · {fmt(d)}</span>}
+          {groups.map(([c, l]) => (
+            <div key={c} style={{ marginTop: 8 }}>
+              <div className="row" style={{ justifyContent: 'space-between' }}><span className="projcat">{c}</span><span className="meta">{done(l)}/{l.length}</span></div>
+              <StudyList items={l} onOpen={onOpen} date={today} plain />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Checklist do projeto sem datas: progresso total e por categoria, Pendentes e Concluídos, na ordem do arquivo. */
+function ProjNoDates({ list, today, onOpen }: { list: StudyItem[]; today: string; onOpen: (i: StudyItem) => void }) {
+  const [tab, setTab] = usePersistent<'pendentes' | 'feitos'>('study:projtab2', 'pendentes');
+  const done = (l: StudyItem[]) => l.filter((i) => !isOpen(i)).length;
+  const cats = [...new Set(list.map((i) => i.area ?? 'Outros'))];
+  const shown = list.filter((i) => (tab === 'feitos' ? !isOpen(i) : isOpen(i)));
+  return (
+    <div className="stack projck">
+      <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <span className="grouplabel">Total</span>
+          <span className="meta">{done(list)} de {list.length}</span>
+        </div>
+        <div className="projbar" aria-hidden="true"><span style={{ width: `${list.length ? (100 * done(list)) / list.length : 0}%` }} /></div>
+        <div className="projcats">
+          {cats.map((c) => { const l = list.filter((i) => (i.area ?? 'Outros') === c); return <div key={c} className="row" style={{ justifyContent: 'space-between' }}><span>{c}</span><span className="meta">{done(l)}/{l.length}</span></div>; })}
+        </div>
+      </div>
+      <div className="seg" role="tablist">
+        {(['pendentes', 'feitos'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ pendentes: `Pendentes · ${list.length - done(list)}`, feitos: `Concluídos · ${done(list)}` }[t]}</button>)}
+      </div>
+      {!shown.length && <p className="meta" style={{ textAlign: 'center' }}>{tab === 'feitos' ? 'Nada marcado ainda.' : 'Tudo entregue.'}</p>}
+      {cats.map((c) => { const l = shown.filter((i) => (i.area ?? 'Outros') === c); return l.length ? (
+        <div key={c} className="card">
+          <div className="row" style={{ justifyContent: 'space-between' }}><span className="projcat">{c}</span><span className="meta">{done(list.filter((i) => (i.area ?? 'Outros') === c))}/{list.filter((i) => (i.area ?? 'Outros') === c).length}</span></div>
+          <StudyList items={l} onOpen={onOpen} date={today} plain />
+        </div>
+      ) : null; })}
     </div>
   );
 }

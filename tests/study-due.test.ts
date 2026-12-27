@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { mergeStudy, planStartPassed, taskTitle, type StudyItem } from '../src/core/study';
+
+const base = { minutes: 10, priority: 'essencial' as const, order: 1 };
+describe('checklist com vencimento', () => {
+  it('feita que saiu do arquivo fica guardada fora do plano; pendente sai', () => {
+    const existing = [
+      { ...base, id: 'X-1', title: 'velha feita', kind: 'projeto', date: '2026-12-20', originalDate: '2026-12-20', status: 'feito', doneAt: 1 },
+      { ...base, id: 'X-2', title: 'velha pendente', kind: 'projeto', date: '2026-12-20', originalDate: '2026-12-20', status: 'pendente' },
+    ] as StudyItem[];
+    const file = { format: 'minha-vida-estudos', version: 1, deadline: '2027-02-22', protected: [], goals: [], courses: [], groups: [], days: [], items: [{ ...base, id: 'P-1', title: 'nova', kind: 'projeto', date: '2026-12-27', due: '2026-12-31' }] };
+    const m = mergeStudy(file as never, existing);
+    expect(m.map((i) => i.id).sort()).toEqual(['P-1', 'X-1']);
+    expect(m.find((i) => i.id === 'X-1')?.outOfPlan).toBe(true);
+    expect(m.find((i) => i.id === 'P-1')?.due).toBe('2026-12-31');
+  });
+  it('itens com vencimento não pedem recomeçar o plano', () => {
+    const items = [{ ...base, id: 'P-1', title: 'a', kind: 'projeto', date: '2026-12-20', originalDate: '2026-12-20', status: 'pendente', due: '2026-12-31' }] as StudyItem[];
+    expect(planStartPassed(items, '2026-12-27')).toBeUndefined();
+  });
+  it('título da entrega', () => {
+    expect(taskTitle({ ...base, id: 'P-1', title: 'Entrega', group: 'Grupo', kind: 'projeto', date: 'x', originalDate: 'x', status: 'pendente' } as StudyItem)).toMatch(/Entrega$/);
+  });
+});

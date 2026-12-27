@@ -37,6 +37,16 @@ export interface StudyItem {
   posicao?: string;
   estudo?: string[] | string;
   programacao?: string; // tempo de programação (não conta no dia dela)
+  /** vencimento fixo (checklist com prazo): nunca é redistribuída nem passa desta data; o não feito aparece atrasado */
+  due?: string;
+  /** saiu do arquivo mas tinha registro: fica guardada, fora das listas e do progresso */
+  outOfPlan?: boolean;
+  /** sem data: fica só no checklist, em ordem (date = UNDATED) */
+  undated?: boolean;
+  /** data do cronograma que nunca é redistribuída sozinha: o não feito vem primeiro nos dias seguintes */
+  noReflow?: boolean;
+  /** entregas do projeto relacionadas (só referência; uma não marca a outra) */
+  linkProj?: string;
   related?: { id: string; kind: string }[];
   order: number; // ordem original no plano
   originalDate: string;
@@ -133,7 +143,7 @@ export function mergeStudy(file: StudyFile, existing: StudyItem[], opts: { newDa
   });
   // Saiu do arquivo mas já tem registro (feito ou parcial): continua guardado, nunca é apagado.
   const ids = new Set(file.items.map((i) => i.id));
-  const keep = existing.filter((i) => !ids.has(i.id) && (i.status !== 'pendente' || i.doneAt != null || (i.subsDone?.length ?? 0) > 0));
+  const keep = existing.filter((i) => !ids.has(i.id) && (i.status !== 'pendente' || i.doneAt != null || (i.subsDone?.length ?? 0) > 0)).map((i) => ({ ...i, outOfPlan: true }));
   return [...fromFile, ...keep];
 }
 
@@ -186,6 +196,8 @@ export function shortCourse(c: string): string {
 export function taskTitle(i: StudyItem): string {
   // Aula de curso: sempre curso (curto) e número primeiro ("Curso · Aula 3 · nome"), para o número nunca ser cortado.
   if (i.kind === 'aula' && i.course && i.seq) return `${shortCourse(i.course)} · Aula ${i.seq} · ${i.title.split(' — ')[0]}`;
+  // checklist do projeto: "Projeto · entrega" (o grupo vai embaixo)
+  if (i.kind === 'projeto' && i.group && !i.note) return `${PROJECT_NAME ? PROJECT_NAME + ' · ' : ''}${i.title}`;
   if (i.kind !== 'projeto' || !i.note) return i.title.split(' — ')[0];
   // cronograma de 26/12: tarefas do projeto com título próprio (o assunto vai embaixo)
   if (i.parte || (i.step && !['planejar', 'aplicar', 'executar'].includes(i.step))) return `${PROJECT_NAME ? PROJECT_NAME + ' · ' : ''}${i.title.split(' — ')[0]}`;
@@ -230,6 +242,9 @@ export function toggleSubtask(i: StudyItem, sub: string): Partial<StudyItem> {
     minutesLeft: Math.max(1, Math.round((i.minutes * (subs.length - list.length)) / subs.length)),
   };
 }
+
+/** Data usada pelos itens sem data (ficam só no checklist). */
+export const UNDATED = '9999-12-31';
 
 export function itemsOn(items: StudyItem[], date: string) {
   return items.filter((i) => i.date === date).sort(dayOrder);
@@ -453,7 +468,8 @@ export function restartPlan(items: StudyItem[], meta: Pick<StudyMeta, 'deadline'
 }
 
 /** O primeiro dia do plano já passou sem nada marcado: hora de oferecer recomeçar. */
-export function planStartPassed(items: StudyItem[], today: string): string | undefined {
+export function planStartPassed(all: StudyItem[], today: string): string | undefined {
+  const items = all.filter((i) => !i.due && !i.outOfPlan && !i.undated && !i.noReflow);
   if (!items.length || items.some((i) => i.status !== 'pendente')) return undefined;
   const first = items.reduce((m, i) => (i.originalDate < m ? i.originalDate : m), items[0].originalDate);
   return first <= today ? first : undefined;

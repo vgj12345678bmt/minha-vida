@@ -1252,3 +1252,15 @@ main:has(.desafio) { padding-bottom: calc(var(--tabbar, 70px) + env(safe-area-in
 .opts.projsteps { flex-direction: row; align-items: stretch; }
 .opts.projsteps .opt { flex: 1; min-width: 0; }
 .opts.projsteps .btn { flex: 0 0 46px; width: 46px; padding: 0; font-size: 20px; line-height: 1; }
+/* checklist do projeto com vencimento */
+.projbar { height: 6px; background: #ecebe5; margin: 8px 0 10px; }
+.projbar span { display: block; height: 100%; background: var(--accent, #2c5a73); }
+.projdays { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.projday { border: 1px solid var(--line, #e2e0d8); padding: 5px 4px; text-align: center; font-size: 12.5px; display: flex; flex-direction: column; gap: 1px; }
+.projday b { font-weight: 650; }
+.projday span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.projday.now { border-color: var(--ink); }
+.projday.late span { color: #9b2c2c; }
+.projcats { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.projcat { font-weight: 650; font-size: 13.5px; }
+.projlate { border-color: #e7b9b9; }

@@ -75,9 +75,10 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
   const [chal, setChal] = useState<{ text: string; area?: string; objectiveId?: string }[]>([]);
   const [chalSugs, setChalSugs] = useState<{ text: string; area?: string; objectiveId?: string }[]>([]);
   const [moreStudy, setMoreStudy] = useState(false);
+  const [moreProj, setMoreProj] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
   const objectives = useLiveQuery(() => db.objectives.filter((o) => o.state === 'active').toArray(), [], []);
-  const studies = useLiveQuery(() => db.studyItems.toArray(), [], []);
+  const studies = useLiveQuery(async () => (await db.studyItems.toArray()).filter((i) => !i.outOfPlan), [], []);
   const meta = useLiveQuery(() => db.studyMeta.get('main'), [], undefined);
   const [, bump] = useState(0);
   const saveProjSteps = (n: number) => { localStorage.setItem('mv:projSteps', String(Math.max(1, Math.min(12, n)))); bump((x) => x + 1); };
@@ -110,7 +111,8 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
     // os de hoje (e os que ficaram de antes) na ordem do dia do plano: aulas na sequência, depois temas, revisões e projeto
     const rank = (i: StudyItem) => ({ aula: 0, avulso: 1, revisao: 2, projeto: 3 } as Record<string, number>)[i.kind] ?? 4;
     const todayL = open.filter((i) => i.date <= date).sort((a, b) => rank(a) - rank(b) || (a.course ?? '').localeCompare(b.course ?? '') || (a.seq ?? 0) - (b.seq ?? 0) || a.originalDate.localeCompare(b.originalDate) || a.order - b.order);
-    return { todayList: todayL, nextList: open.filter((i) => i.date > date) };
+    // o projeto sem datas não entra aqui: ele aparece como lembrete no passo dos objetivos
+    return { todayList: todayL, nextList: open.filter((i) => i.date > date && i.kind !== 'projeto') };
   }, [studies, date]);
 
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [ui]);
@@ -130,7 +132,8 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
   };
   // Projeto sem cronograma: um lembrete genérico "Nome · N etapas", com − e +, sem dizer qual etapa.
   const projName = meta?.goals.find((g) => g.key === 'projeto')?.name ?? '';
-  const projOpen = studies.some((x) => x.kind === 'projeto' && isOpen(x));
+  // lembrete genérico quando o projeto não tem tarefas com data (checklist sem datas ou nenhuma tarefa)
+  const projOpen = studies.some((x) => x.kind === 'projeto' && isOpen(x) && !x.undated);
   const showProj = !!projName && !projOpen;
   const projBlock = blocks.find((b) => b.projSteps && b.status === 'planned');
   const projN = projBlock?.projSteps ?? projStepsPref();
@@ -170,15 +173,18 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
     </button>
   );
   const studyRow = (it: StudyItem) => {
-    const sub = it.kind === 'projeto' ? it.note : splitTitle(it.title).subject;
+    const sub = it.noReflow && it.date < date ? `Ficou de ${it.date.split('-').reverse().slice(0, 2).join('/')}` : it.kind === 'projeto' ? it.note ?? it.group : splitTitle(it.title).subject;
     return (
       <button key={it.id} className="opt" aria-pressed={inDay(it.id)} onClick={() => toggleStudy(it)}>
-        <span className="on">{taskTitle(it)}{sub && <small>{sub}</small>}</span><span className="mm">{dur(leftMin(it))}</span>
+        <span className="on">{it.kind === 'projeto' && it.group ? it.title : taskTitle(it)}{sub && <small>{sub}</small>}</span><span className="mm">{dur(leftMin(it))}</span>
       </button>
     );
   };
-  const todayMin = todayList.reduce((n, i) => n + leftMin(i), 0);
-  const allTodayIn = todayList.length > 0 && todayList.every((i) => inDay(i.id));
+  // estudo do dia e entregas do projeto em listas separadas, para a lista longa do projeto não esconder os casos
+  const todayStudy = todayList.filter((i) => i.kind !== 'projeto');
+  const todayProj = todayList.filter((i) => i.kind === 'projeto');
+  const todayMin = todayStudy.reduce((n, i) => n + leftMin(i), 0);
+  const allTodayIn = todayStudy.length > 0 && todayStudy.every((i) => inDay(i.id));
   const setB = (id: string, p: Partial<B>) => setBlocks(blocks.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
   const body = (() => {
@@ -241,19 +247,26 @@ export function MontarSheet({ date, settings, step: step0 }: { date: string; set
           <h2 className="wq">O que você quer estudar?</h2>
           <p className="wp">São sugestões do plano, em ordem. Só entra o que você tocar.</p>
           {!studies.length && <p className="wp q">Sem plano de estudos importado.</p>}
-          {todayList.length > 0 && (
+          {todayStudy.length > 0 && (
             <section>
-              <div className="wsh"><h3 className="wh">Sugestões para {word}</h3><span>{todayList.length} {todayList.length === 1 ? 'item' : 'itens'} · {dur(todayMin)}</span></div>
+              <div className="wsh"><h3 className="wh">Sugestões para {word}</h3><span>{todayStudy.length} {todayStudy.length === 1 ? 'item' : 'itens'} · {dur(todayMin)}</span></div>
               <button className="li strong" onClick={() => {
-                if (allTodayIn) setBlocks(blocks.filter((b) => !b.studyId || b.status !== 'planned' || !todayList.some((i) => i.id === b.studyId)));
-                else setBlocks([...blocks, ...todayList.filter((i) => !inDay(i.id)).map(studyBlock)]);
+                if (allTodayIn) setBlocks(blocks.filter((b) => !b.studyId || b.status !== 'planned' || !todayStudy.some((i) => i.id === b.studyId)));
+                else setBlocks([...blocks, ...todayStudy.filter((i) => !inDay(i.id)).map(studyBlock)]);
               }}>{allTodayIn ? 'Tirar todos' : 'Escolher todos'}</button>
-              <div className="opts">{todayList.map(studyRow)}</div>
+              <div className="opts">{todayStudy.map(studyRow)}</div>
+            </section>
+          )}
+          {todayProj.length > 0 && (
+            <section>
+              <div className="wsh"><h3 className="wh">{projName || 'Projeto'} · {word}</h3><span>{todayProj.length} {todayProj.length === 1 ? 'entrega' : 'entregas'}, em ordem</span></div>
+              <div className="opts">{todayProj.slice(0, moreProj ? todayProj.length : 6).map(studyRow)}</div>
+              {!moreProj && todayProj.length > 6 && <button className="li" onClick={() => setMoreProj(true)}>Mostrar as outras {todayProj.length - 6}</button>}
             </section>
           )}
           {nextList.length > 0 && (
             <section>
-              <div className="wsh"><h3 className="wh">Dos próximos dias</h3><span>em sequência</span></div>
+              <div className="wsh"><h3 className="wh">{nextList.some((i) => i.undated) ? 'Seguintes, em ordem' : 'Dos próximos dias'}</h3><span>em sequência</span></div>
               <div className="opts">{nextList.slice(0, moreStudy ? 40 : 8).map(studyRow)}</div>
               {!moreStudy && nextList.length > 8 && <button className="li" onClick={() => setMoreStudy(true)}>Mostrar mais</button>}
             </section>
